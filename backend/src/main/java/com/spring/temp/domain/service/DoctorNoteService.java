@@ -26,6 +26,7 @@ public class DoctorNoteService {
     private final DoctorNoteRepository doctorNoteRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final UserRepository userRepository;
+    private final CareAssignmentService careAssignmentService;
 
     private User getCurrentUser() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -41,6 +42,13 @@ public class DoctorNoteService {
         User doctor = getCurrentUser();
         MedicalRecord record = medicalRecordRepository.findById(request.getMedicalRecordId())
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy bệnh án"));
+
+        boolean isAdmin = doctor.getRoles() != null && doctor.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
+        if (!isAdmin && record.getPatient() != null) {
+            if (!careAssignmentService.canAccessPatient(doctor.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_DOCTOR_NOTE)) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này để ghi nhận xét chuyên môn!");
+            }
+        }
 
         DoctorNote note = DoctorNote.builder()
                 .medicalRecord(record)

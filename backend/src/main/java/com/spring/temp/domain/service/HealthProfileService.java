@@ -43,6 +43,7 @@ public class HealthProfileService {
     private final UserRepository userRepository;
     private final MedicalAppointmentRepository appointmentRepository;
     private final ProfileShareRepository profileShareRepository;
+    private final MedicalRecordRepository medicalRecordRepository;
     private final HealthProfileMapper mapper;
 
     // ==========================================
@@ -115,8 +116,15 @@ public class HealthProfileService {
                 .map(s -> s.getProfile().getId())
                 .collect(Collectors.toList());
 
+        List<MedicalRecord> doctorRecords = medicalRecordRepository.findByDoctorIdAndDeletedFalse(doctor.getId());
+        List<Long> profileIdsFromRecords = doctorRecords.stream()
+                .filter(r -> r.getProfile() != null)
+                .map(r -> r.getProfile().getId())
+                .collect(Collectors.toList());
+
         Set<Long> allAssigned = new HashSet<>(profileIdsFromAppointments);
         allAssigned.addAll(profileIdsFromShares);
+        allAssigned.addAll(profileIdsFromRecords);
         return new ArrayList<>(allAssigned);
     }
 
