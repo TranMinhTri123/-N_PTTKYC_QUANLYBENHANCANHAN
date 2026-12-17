@@ -27,6 +27,8 @@ public interface MedicalRecordMapper {
 
     @Mapping(target = "profileId", source = "profile.id")
     @Mapping(target = "profileFullName", source = "profile.fullName")
+    @Mapping(target = "doctorId", source = "doctor.id")
+    @Mapping(target = "doctorName", expression = "java(record.getDoctor() != null ? record.getDoctor().fullName() : null)")
     @Mapping(target = "prescriptionCount", expression = "java(record.getPrescriptions() != null ? record.getPrescriptions().size() : 0)")
     @Mapping(target = "labTestCount", expression = "java(record.getLabTestResults() != null ? record.getLabTestResults().size() : 0)")
     @Mapping(target = "attachmentCount", expression = "java(record.getAttachments() != null ? record.getAttachments().size() : 0)")
@@ -34,6 +36,8 @@ public interface MedicalRecordMapper {
 
     @Mapping(target = "profileId", source = "profile.id")
     @Mapping(target = "profileFullName", source = "profile.fullName")
+    @Mapping(target = "doctorId", source = "doctor.id")
+    @Mapping(target = "doctorName", expression = "java(record.getDoctor() != null ? record.getDoctor().fullName() : null)")
     MedicalRecordSummaryResponse toSummaryResponse(MedicalRecord record);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)

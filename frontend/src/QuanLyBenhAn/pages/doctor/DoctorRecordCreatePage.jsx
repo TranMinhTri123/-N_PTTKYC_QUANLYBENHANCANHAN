@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Card,
   Form,
@@ -67,6 +67,103 @@ export const DoctorRecordCreatePage = () => {
   const [recordType, setRecordType] = useState('INTERNAL');
   const [bmiResult, setBmiResult] = useState({ bmi: null, classification: '', tagColor: 'default' });
   const [icdOptions, setIcdOptions] = useState([]);
+
+  const queryParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const editRecordId = location.state?.editRecordId || queryParams.get('editRecordId');
+  const [editingRecord, setEditingRecord] = useState(null);
+
+  useEffect(() => {
+    if (editRecordId) {
+      const loadRecord = async () => {
+        try {
+          const res = await medicalRecordService.getMedicalRecordById(editRecordId);
+          const data = res?.data || res;
+          setEditingRecord(data);
+          if (data.recordType) {
+            setRecordType(data.recordType);
+          }
+          form.setFieldsValue({
+            profileId: data.profileId,
+            hospitalName: data.hospitalName || 'Bệnh viện Đa khoa PHR',
+            department: data.departmentName,
+            admissionDate: data.visitDate ? dayjs(data.visitDate) : dayjs(),
+            insuranceType: data.admissionType || 'BHYT',
+            reasonForAdmission: data.chiefComplaint,
+            historyOfIllness: data.historyOfIllness,
+            admissionDiagnosis: data.admissionDiagnosis || data.primaryDiagnosis,
+            icd10Code: data.primaryIcd10 || data.admissionIcd10,
+            treatmentPlan: data.treatmentPlan,
+            doctorAdvice: data.followUpInstructions || data.advice,
+            weight: data.vitalSigns?.weightKg,
+            height: data.vitalSigns?.heightCm,
+            pulse: data.vitalSigns?.pulse,
+            temperature: data.vitalSigns?.temperature,
+            bloodPressureSystolic: data.vitalSigns?.systolicBp,
+            bloodPressureDiastolic: data.vitalSigns?.diastolicBp,
+            spO2: data.vitalSigns?.spo2,
+
+            // Chi tiết Nội khoa
+            circulatorySystem: data.internalDetail?.circulatorySystem,
+            respiratorySystem: data.internalDetail?.respiratorySystem,
+            digestiveSystem: data.internalDetail?.digestiveSystem,
+            urinarySystem: data.internalDetail?.urinarySystem,
+            nervousSystem: data.internalDetail?.nervousSystem,
+            musculoskeletalSystem: data.internalDetail?.musculoskeletalSystem,
+            chronicMonitoringSummary: data.internalDetail?.chronicMonitoringSummary,
+            longTermMedicationPlan: data.internalDetail?.longTermMedicationPlan,
+
+            // Chi tiết Ngoại khoa
+            preOpDiagnosis: data.surgicalDetail?.preOpDiagnosis,
+            postOpDiagnosis: data.surgicalDetail?.postOpDiagnosis,
+            anesthesiaMethod: data.surgicalDetail?.anesthesiaMethod,
+            postOpMonitoring: data.surgicalDetail?.postOpMonitoring,
+            drainRemovalDate: data.surgicalDetail?.drainRemovalDate ? dayjs(data.surgicalDetail.drainRemovalDate) : null,
+            sutureRemovalDate: data.surgicalDetail?.sutureRemovalDate ? dayjs(data.surgicalDetail.sutureRemovalDate) : null,
+            postOpCareGuidelines: data.surgicalDetail?.postOpCareGuidelines,
+
+            // Chi tiết Nhi khoa
+            fatherName: data.pediatricDetail?.fatherName,
+            fatherOccupation: data.pediatricDetail?.fatherOccupation,
+            motherName: data.pediatricDetail?.motherName,
+            motherOccupation: data.pediatricDetail?.motherOccupation,
+            gestationalAgeWeeks: data.pediatricDetail?.gestationalAgeWeeks,
+            birthWeightGrams: data.pediatricDetail?.birthWeightGrams,
+            deliveryMethod: data.pediatricDetail?.deliveryMethod,
+            apgar1min: data.pediatricDetail?.apgar1min,
+            apgar5min: data.pediatricDetail?.apgar5min,
+            feedingRegimen: data.pediatricDetail?.feedingRegimen,
+            psychomotorDevelopment: data.pediatricDetail?.psychomotorDevelopment,
+
+            // Chi tiết Sản khoa
+            lmpDate: data.obstetricDetail?.lmpDate ? dayjs(data.obstetricDetail.lmpDate) : null,
+            eddDate: data.obstetricDetail?.eddDate ? dayjs(data.obstetricDetail.eddDate) : null,
+            menarcheAge: data.obstetricDetail?.menarcheAge,
+            menstrualCycleDays: data.obstetricDetail?.menstrualCycleDays,
+            paraTerm: data.obstetricDetail?.paraTerm,
+            paraPreterm: data.obstetricDetail?.paraPreterm,
+            paraAbortion: data.obstetricDetail?.paraAbortion,
+            paraLiving: data.obstetricDetail?.paraLiving,
+            newbornWeightGrams: data.obstetricDetail?.newbornWeightGrams,
+            postpartumCondition: data.obstetricDetail?.postpartumCondition,
+
+            // Tái khám
+            followupDate: data.revisitDate ? dayjs(data.revisitDate) : null,
+            followupPlan: data.followUpInstructions || data.advice,
+          });
+
+          if (data.vitalSigns?.weightKg && data.vitalSigns?.heightCm) {
+            setBmiResult(calculateBmi(data.vitalSigns.heightCm, data.vitalSigns.weightKg));
+          }
+        } catch (err) {
+          notification.error({
+            message: 'Lỗi',
+            description: 'Không thể tải thông tin bệnh án để chỉnh sửa: ' + (err.message || 'Lỗi kết nối'),
+          });
+        }
+      };
+      loadRecord();
+    }
+  }, [editRecordId]);
 
   useEffect(() => {
     const loadProfiles = async () => {
@@ -188,38 +285,38 @@ export const DoctorRecordCreatePage = () => {
 
       if (recordType === 'INTERNAL') {
         payload.internalDetail = {
-          circulatorySystem: values.circulatorySystem || 'T1, T2 đều rõ, không tiếng thổi bệnh lý',
-          respiratorySystem: values.respiratorySystem || 'Rì rào phế nang êm dịu 2 phế trường',
-          digestiveSystem: values.digestiveSystem || 'Bụng mềm, gan lách không sờ chạm',
-          urinarySystem: values.urinarySystem || 'Chạm thận (-), bập bềnh thận (-)',
-          nervousSystem: values.nervousSystem || 'Ý thức tỉnh táo, Glasgow 15đ',
-          musculoskeletalSystem: values.musculoskeletalSystem || 'Khớp không sưng đau, vận động tốt',
-          chronicMonitoringSummary: values.chronicMonitoringSummary || '',
-          longTermMedicationPlan: values.longTermMedicationPlan || '',
+          circulatorySystem: values.circulatorySystem?.trim() || null,
+          respiratorySystem: values.respiratorySystem?.trim() || null,
+          digestiveSystem: values.digestiveSystem?.trim() || null,
+          urinarySystem: values.urinarySystem?.trim() || null,
+          nervousSystem: values.nervousSystem?.trim() || null,
+          musculoskeletalSystem: values.musculoskeletalSystem?.trim() || null,
+          chronicMonitoringSummary: values.chronicMonitoringSummary?.trim() || null,
+          longTermMedicationPlan: values.longTermMedicationPlan?.trim() || null,
         };
       } else if (recordType === 'SURGICAL') {
         payload.surgicalDetail = {
-          preOpDiagnosis: values.preOpDiagnosis || values.admissionDiagnosis,
-          postOpDiagnosis: values.postOpDiagnosis || values.admissionDiagnosis,
-          anesthesiaMethod: values.anesthesiaMethod || 'Gây mê nội khí quản',
-          postOpMonitoring: values.postOpMonitoring || 'Vết mổ khô, không rỉ dịch',
+          preOpDiagnosis: values.preOpDiagnosis?.trim() || values.admissionDiagnosis || null,
+          postOpDiagnosis: values.postOpDiagnosis?.trim() || values.admissionDiagnosis || null,
+          anesthesiaMethod: values.anesthesiaMethod?.trim() || null,
+          postOpMonitoring: values.postOpMonitoring?.trim() || null,
           drainRemovalDate: values.drainRemovalDate ? values.drainRemovalDate.format('YYYY-MM-DD') : null,
           sutureRemovalDate: values.sutureRemovalDate ? values.sutureRemovalDate.format('YYYY-MM-DD') : null,
-          postOpCareGuidelines: values.postOpCareGuidelines || 'Chăm sóc vết mổ, vận động nhẹ',
+          postOpCareGuidelines: values.postOpCareGuidelines?.trim() || null,
         };
       } else if (recordType === 'PEDIATRIC') {
         payload.pediatricDetail = {
-          fatherName: values.fatherName || '',
-          fatherOccupation: values.fatherOccupation || '',
-          motherName: values.motherName || '',
-          motherOccupation: values.motherOccupation || '',
-          gestationalAgeWeeks: values.gestationalAgeWeeks ? Number(values.gestationalAgeWeeks) : 39,
-          birthWeightGrams: values.birthWeightGrams ? Number(values.birthWeightGrams) : 3200,
-          deliveryMethod: values.deliveryMethod || 'Đẻ thường',
-          apgar1min: values.apgar1min ? Number(values.apgar1min) : 9,
-          apgar5min: values.apgar5min ? Number(values.apgar5min) : 10,
-          feedingRegimen: values.feedingRegimen || 'Bú mẹ hoàn toàn',
-          psychomotorDevelopment: values.psychomotorDevelopment || 'Phát triển tâm thần vận động bình thường',
+          fatherName: values.fatherName?.trim() || null,
+          fatherOccupation: values.fatherOccupation?.trim() || null,
+          motherName: values.motherName?.trim() || null,
+          motherOccupation: values.motherOccupation?.trim() || null,
+          gestationalAgeWeeks: values.gestationalAgeWeeks ? Number(values.gestationalAgeWeeks) : null,
+          birthWeightGrams: values.birthWeightGrams ? Number(values.birthWeightGrams) : null,
+          deliveryMethod: values.deliveryMethod?.trim() || null,
+          apgar1min: values.apgar1min !== undefined && values.apgar1min !== '' ? Number(values.apgar1min) : null,
+          apgar5min: values.apgar5min !== undefined && values.apgar5min !== '' ? Number(values.apgar5min) : null,
+          feedingRegimen: values.feedingRegimen?.trim() || null,
+          psychomotorDevelopment: values.psychomotorDevelopment?.trim() || null,
         };
       } else if (recordType === 'OBSTETRIC') {
         const lmp = values.lmpDate;
@@ -264,8 +361,14 @@ export const DoctorRecordCreatePage = () => {
         };
       }
 
-      const createdRecord = await medicalRecordService.createRecord(payload);
-      const newRecordId = createdRecord?.data?.id || createdRecord?.id;
+      let newRecordId;
+      if (editRecordId) {
+        const updated = await medicalRecordService.updateRecord(editRecordId, payload);
+        newRecordId = updated?.data?.id || editRecordId;
+      } else {
+        const createdRecord = await medicalRecordService.createRecord(payload);
+        newRecordId = createdRecord?.data?.id || createdRecord?.id;
+      }
 
       // 1. Tự động hoàn tất lịch hẹn nếu bác sĩ mở từ lịch hẹn
       if (location.state?.appointmentId) {
@@ -302,6 +405,8 @@ export const DoctorRecordCreatePage = () => {
             doctorId: user?.id,
             appointmentTime: values.followupDate.format('YYYY-MM-DDTHH:mm:ss'),
             appointmentType: 'FOLLOW_UP',
+            status: 'CONFIRMED',
+            doctorNote: 'Bác sĩ đã ấn định lịch hẹn tái khám chuyên khoa.',
             title: 'Lịch hẹn tái khám chuyên khoa',
             notes: values.followupPlan || values.doctorAdvice || 'Tái khám theo chỉ định sau đợt điều trị',
           });
@@ -311,14 +416,18 @@ export const DoctorRecordCreatePage = () => {
       }
 
       notification.success({
-        message: 'Thành công',
-        description: 'Bệnh án điện tử và các chỉ định dặn dò sau khám đã được lưu thành công.',
+        message: editRecordId ? 'Lưu chỉnh sửa thành công' : 'Đã tạo bản nháp (DRAFT)',
+        description: editRecordId
+          ? (editingRecord?.status === 'PUBLISHED'
+              ? 'Bệnh án đã được cập nhật và tạo phiên bản mới (v+1) để bảo toàn lịch sử y tế.'
+              : 'Thông tin bệnh án đã được lưu thành công.')
+          : 'Bệnh án đã được lưu ở trạng thái Nháp (DRAFT). Bạn có thể chỉnh sửa tiếp hoặc Phát hành cho bệnh nhân trong danh sách Bệnh án của tôi.',
       });
-      navigate('/doctor/workspace');
+      navigate('/doctor/records');
     } catch (err) {
       notification.error({
         message: 'Lỗi',
-        description: err.message || 'Không thể tạo bệnh án. Vui lòng kiểm tra lại.',
+        description: err.message || 'Không thể lưu bệnh án. Vui lòng kiểm tra lại.',
       });
     } finally {
       setLoading(false);
@@ -331,11 +440,15 @@ export const DoctorRecordCreatePage = () => {
     <div style={{ maxWidth: 1000, margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <Space>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/doctor/workspace')}>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/doctor/records')}>
             Quay Về
           </Button>
           <Title level={3} style={{ margin: 0, color: '#0f766e' }}>
-            Lập Bệnh Án Điện Tử
+            {editRecordId 
+              ? (editingRecord?.status === 'PUBLISHED' 
+                  ? `Chỉnh Sửa Bệnh Án (Tạo Phiên Bản Mới v${(editingRecord?.version || 1) + 1})`
+                  : `Chỉnh Sửa Bệnh Án Nháp #${editRecordId}`)
+              : 'Lập Bệnh Án Mới (Bản Nháp)'}
           </Title>
         </Space>
       </div>
@@ -348,12 +461,19 @@ export const DoctorRecordCreatePage = () => {
           scrollToFirstError
           preserve={false}
           initialValues={{
-            hospitalName: 'Bệnh Viện Đa Khoa Trung Ương',
+            hospitalName: 'Bệnh viện Đa khoa PHR',
             department: currentConfig.defaultDepartment,
             admissionDate: dayjs(),
             insuranceType: 'BHYT_HO_NGHEO',
           }}
         >
+          {/* CẢNH BÁO NẾU SỬA BẢN ĐÃ PHÁT HÀNH */}
+          {editingRecord?.status === 'PUBLISHED' && (
+            <div style={{ marginBottom: 16, padding: '12px 16px', background: '#eff6ff', borderRadius: 8, border: '1px solid #bfdbfe', color: '#1e40af' }}>
+              <strong>Lưu ý:</strong> Bệnh án này đã ở trạng thái <strong>ĐÃ PHÁT HÀNH (v{editingRecord.version || 1})</strong>. 
+              Khi bấm Lưu, hệ thống sẽ tự động tạo một phiên bản mới <strong>(v{(editingRecord.version || 1) + 1})</strong> để lưu vết và giữ nguyên bản ghi cũ cho mục đích kiểm toán y khoa.
+            </div>
+          )}
           {/* CHỌN CHUYÊN KHOA GỌN GÀNG */}
           <div style={{ marginBottom: 20 }}>
             <Text strong style={{ marginRight: 12, display: 'block', marginBottom: 8 }}>
@@ -363,6 +483,7 @@ export const DoctorRecordCreatePage = () => {
               value={recordType}
               onChange={(e) => handleRecordTypeChange(e.target.value)}
               buttonStyle="solid"
+              disabled={!!editRecordId}
             >
               <Radio.Button value="INTERNAL">Nội khoa (MS: 01/BV-01)</Radio.Button>
               <Radio.Button value="SURGICAL">Ngoại khoa (MS: 10/BV-01)</Radio.Button>
@@ -370,6 +491,11 @@ export const DoctorRecordCreatePage = () => {
               <Radio.Button value="OBSTETRIC">Sản khoa</Radio.Button>
               <Radio.Button value="GENERAL">Khám bệnh chung</Radio.Button>
             </Radio.Group>
+            {editRecordId && (
+              <Tag color="orange" style={{ marginLeft: 12, padding: '4px 10px', fontWeight: 500 }}>
+                🔒 Đã khóa chuyên khoa (Không được đổi khoa khi sửa bệnh án)
+              </Tag>
+            )}
           </div>
 
           <Divider style={{ margin: '12px 0 16px 0' }} />
@@ -391,6 +517,7 @@ export const DoctorRecordCreatePage = () => {
                   size="large"
                   showSearch
                   optionFilterProp="children"
+                  disabled={!!editRecordId}
                 >
                   {profiles.map((p) => (
                     <Option key={p.id} value={p.id}>
@@ -407,7 +534,7 @@ export const DoctorRecordCreatePage = () => {
                 label={<span style={{ fontWeight: 600 }}>Khoa phòng điều trị</span>}
                 rules={[{ required: true, message: 'Vui lòng nhập khoa phòng điều trị!' }]}
               >
-                <Input size="large" placeholder="Khoa phòng..." />
+                <Input size="large" placeholder="Khoa phòng..." disabled={!!editRecordId} />
               </Form.Item>
             </Col>
 

@@ -42,6 +42,9 @@ public class MedicalRecordService {
     private final SurgicalRecordDetailRepository surgicalRecordDetailRepository;
     private final PediatricRecordDetailRepository pediatricRecordDetailRepository;
     private final ObstetricRecordDetailRepository obstetricRecordDetailRepository;
+    private final AuditLogService auditLogService;
+    private final CareAssignmentService careAssignmentService;
+    private final PatientRepository patientRepository;
     private final MedicalRecordMapper mapper;
 
     // ==========================================
@@ -84,9 +87,48 @@ public class MedicalRecordService {
 
         MedicalRecord record = mapper.toEntity(request);
         record.setProfile(profile);
+
+        // Đảm bảo đối tượng Patient được liên kết
+        Patient patient = record.getPatient();
+        if (patient == null && profile != null) {
+            patient = patientRepository.findByMrn("MRN-" + profile.getId())
+                    .orElseGet(() -> {
+                        Patient p = Patient.builder()
+                                .mrn("MRN-" + profile.getId())
+                                .fullName(profile.getFullName())
+                                .dateOfBirth(profile.getDateOfBirth() != null ? profile.getDateOfBirth() : LocalDate.of(1990, 1, 1))
+                                .gender(profile.getGender() != null ? profile.getGender() : Gender.MALE)
+                                .nationalId(profile.getCccd())
+                                .phone(profile.getPhone())
+                                .address(profile.getAddressDetail())
+                                .build();
+                        return patientRepository.save(p);
+                    });
+            record.setPatient(patient);
+        }
+
+        // Kiểm tra quan hệ điều trị ACTIVE nếu người tạo là Bác sĩ
+        if (isDoctor(user) && patient != null) {
+            if (!careAssignmentService.canAccessPatient(user.getId(), patient.getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_ENCOUNTER)) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này!");
+            }
+        }
+
+        record.setDoctor(user);
+        record.setStatus(com.spring.temp.domain.model.enums.EncounterStatus.DRAFT);
+        record.setVersion(1);
+        record.setIsLatest(true);
+        record.setPublishedAt(null);
         record.setDeleted(false);
 
         MedicalRecord savedRecord = medicalRecordRepository.save(record);
+
+        // Thiết lập / kéo dài quan hệ điều trị ENCOUNTER
+        if (patient != null) {
+            careAssignmentService.establishCareRelationship(
+                    user.getId(), patient.getId(), com.spring.temp.domain.model.enums.CareAssignmentSource.ENCOUNTER,
+                    savedRecord.getId(), "Bác sĩ tạo bệnh án mới");
+        }
 
         // Lưu sinh hiệu đi kèm
         if (request.getVitalSigns() != null) {
@@ -97,6 +139,10 @@ public class MedicalRecordService {
 
         // Lưu chi tiết chuyên khoa
         saveSpecialtyDetail(savedRecord, request);
+
+        // Ghi AuditLog
+        auditLogService.recordLog(user.getId(), "CREATE_DRAFT_RECORD", "MEDICAL_RECORD", savedRecord.getId(), null, 
+                "Tạo bệnh án nháp (DRAFT) MS: " + (savedRecord.getMedicalRecordCode() != null ? savedRecord.getMedicalRecordCode() : savedRecord.getId()));
 
         log.info("Created medical record id={}, type={} for profile id={}", 
                 savedRecord.getId(), savedRecord.getRecordType(), profile.getId());
@@ -139,9 +185,11 @@ public class MedicalRecordService {
             }
             List<Long> profileIds = userProfiles.stream().map(HealthProfile::getId).collect(Collectors.toList());
             if (recordType != null) {
-                page = medicalRecordRepository.findByProfileIdInAndRecordTypeAndDeletedFalse(profileIds, recordType, pageable);
+                page = medicalRecordRepository.findByProfileIdInAndRecordTypeAndStatusAndIsLatestTrueAndDeletedFalse(
+                        profileIds, recordType, com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED, pageable);
             } else {
-                page = medicalRecordRepository.findByProfileIdInAndDeletedFalse(profileIds, pageable);
+                page = medicalRecordRepository.findByProfileIdInAndStatusAndIsLatestTrueAndDeletedFalse(
+                        profileIds, com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED, pageable);
             }
         }
 
@@ -157,10 +205,20 @@ public class MedicalRecordService {
         checkProfileAccess(profile, user);
 
         Page<MedicalRecord> page;
-        if (recordType != null) {
-            page = medicalRecordRepository.findByProfileIdAndRecordTypeAndDeletedFalse(profileId, recordType, pageable);
+        if (isPatient(user)) {
+            if (recordType != null) {
+                page = medicalRecordRepository.findByProfileIdAndRecordTypeAndStatusAndIsLatestTrueAndDeletedFalse(
+                        profileId, recordType, com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED, pageable);
+            } else {
+                page = medicalRecordRepository.findByProfileIdAndStatusAndIsLatestTrueAndDeletedFalse(
+                        profileId, com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED, pageable);
+            }
         } else {
-            page = medicalRecordRepository.findByProfileIdAndDeletedFalse(profileId, pageable);
+            if (recordType != null) {
+                page = medicalRecordRepository.findByProfileIdAndRecordTypeAndDeletedFalse(profileId, recordType, pageable);
+            } else {
+                page = medicalRecordRepository.findByProfileIdAndDeletedFalse(profileId, pageable);
+            }
         }
 
         return PageResponse.of(page.map(mapper::toSummaryResponse));
@@ -175,10 +233,26 @@ public class MedicalRecordService {
 
         // Bệnh nhân chỉ xem được bản ghi PUBLISHED và bản mới nhất
         if (isPatient(user)) {
-            if (record.getStatus() != com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED || (record.getIsLatest() != null && !record.getIsLatest())) {
+            if (record.getStatus() != com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED || 
+                (record.getIsLatest() != null && !record.getIsLatest()) ||
+                record.isDeleted()) {
                 throw new NotFoundException("Bệnh án không tồn tại hoặc chưa được phát hành chính thức");
             }
         }
+
+        // Bác sĩ chỉ xem nếu là người lập hoặc có quan hệ điều trị hợp lệ
+        if (isDoctor(user)) {
+            boolean isCreator = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean canAccess = record.getPatient() != null && careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.READ_RECORD);
+            if (!isCreator && !canAccess) {
+                throw new AccessDeniedException("Bác sĩ không có thẩm quyền truy cập bệnh án của bệnh nhân này!");
+            }
+        }
+
+        // Ghi AuditLog mọi lượt xem chi tiết
+        auditLogService.recordLog(user.getId(), "READ_RECORD_DETAIL", "MEDICAL_RECORD", record.getId(), null, 
+                "Xem chi tiết bệnh án ID=" + record.getId() + " (v" + (record.getVersion() != null ? record.getVersion() : 1) + ")");
 
         return mapper.toResponse(record);
     }
@@ -195,6 +269,18 @@ public class MedicalRecordService {
 
         checkProfileAccess(record.getProfile(), user);
 
+        // Kiểm tra quyền: Chỉ bác sĩ tạo bệnh án hoặc Admin mới được sửa
+        if (isDoctor(user)) {
+            if (record.getDoctor() != null && !record.getDoctor().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Chỉ bác sĩ lập bệnh án mới có quyền chỉnh sửa bệnh án này!");
+            }
+        }
+
+        // Nếu bản ghi đã bị thu hồi/hủy thì không được sửa
+        if (record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.VOIDED) {
+            throw new SomethingWentWrongException("Bệnh án đã bị thu hồi / hủy (VOIDED), không thể chỉnh sửa!");
+        }
+
         if (request.getRecordType() == RecordType.OBSTETRIC) {
             if (record.getProfile().getGender() != Gender.FEMALE) {
                 throw new SomethingWentWrongException("Bệnh án Sản khoa chỉ áp dụng cho hồ sơ có giới tính Nữ!");
@@ -210,7 +296,7 @@ public class MedicalRecordService {
 
         autoCalculateTreatmentDays(request);
 
-        // NGUYÊN TẮC BẢO MẬT: Nếu đợt khám đã PUBLISHED, sửa đổi phải tạo phiên bản mới (Version 2)
+        // NGUYÊN TẮC BẢO MẬT: Nếu đợt khám đã PUBLISHED, sửa đổi phải tạo phiên bản mới (Version n+1)
         if (record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED) {
             record.setIsLatest(false);
             medicalRecordRepository.save(record);
@@ -232,6 +318,10 @@ public class MedicalRecordService {
             }
             saveSpecialtyDetail(newVersion, request);
             MedicalRecord saved = medicalRecordRepository.save(newVersion);
+
+            auditLogService.recordLog(user.getId(), "UPDATE_PUBLISHED_NEW_VERSION", "MEDICAL_RECORD", saved.getId(), null,
+                    "Cập nhật bệnh án đã phát hành -> sinh phiên bản v" + saved.getVersion() + " (phiên bản cũ v" + record.getVersion() + " được lưu vết)");
+
             log.info("Created new version {} for medical record id={}", saved.getVersion(), saved.getId());
             return mapper.toResponse(saved);
         }
@@ -264,6 +354,10 @@ public class MedicalRecordService {
         saveSpecialtyDetail(record, request);
 
         MedicalRecord savedRecord = medicalRecordRepository.save(record);
+
+        auditLogService.recordLog(user.getId(), "UPDATE_RECORD", "MEDICAL_RECORD", savedRecord.getId(), null,
+                "Cập nhật bệnh án trạng thái " + savedRecord.getStatus());
+
         log.info("Updated medical record id={}", savedRecord.getId());
         return mapper.toResponse(savedRecord);
     }
@@ -279,9 +373,113 @@ public class MedicalRecordService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy bệnh án id=" + id));
 
         checkProfileAccess(record.getProfile(), user);
+
+        // Kiểm tra quyền: Chỉ bác sĩ tạo hoặc Admin mới được xóa
+        if (isDoctor(user)) {
+            if (record.getDoctor() != null && !record.getDoctor().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Chỉ bác sĩ tạo bệnh án mới có quyền xóa bệnh án này!");
+            }
+        }
+
+        // Nếu đã PUBLISHED thì KHÔNG cho xóa cứng/xóa mềm qua delete, phải dùng VOID
+        if (record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED) {
+            throw new SomethingWentWrongException("Bệnh án đã phát hành chính thức không thể xóa. Vui lòng sử dụng tính năng Thu Hồi / Hủy (VOID) kèm lý do!");
+        }
+
         record.setDeleted(true);
+        record.setDeletedAt(java.time.LocalDateTime.now());
+        record.setDeletedByUserId(user.getId());
         medicalRecordRepository.save(record);
-        log.info("Soft-deleted medical record id={}", id);
+
+        auditLogService.recordLog(user.getId(), "DELETE_RECORD", "MEDICAL_RECORD", record.getId(), null,
+                "Xóa mềm bệnh án trạng thái " + record.getStatus() + " (deleted_at ghi nhận)");
+        log.info("Soft-deleted medical record id={} by user id={}", id, user.getId());
+    }
+
+    // ==========================================
+    // 4b. PHÁT HÀNH & THU HỒI BỆNH ÁN
+    // ==========================================
+
+    @Transactional
+    public MedicalRecordResponse publishMedicalRecord(Long id, Principal connectedUser) {
+        User user = getAuthenticatedUser(connectedUser);
+        MedicalRecord record = medicalRecordRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy bệnh án id=" + id));
+
+        checkProfileAccess(record.getProfile(), user);
+
+        if (isDoctor(user)) {
+            if (record.getDoctor() != null && !record.getDoctor().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Chỉ bác sĩ tạo bệnh án mới có quyền phát hành bệnh án này!");
+            }
+        }
+
+        if (record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.VOIDED) {
+            throw new SomethingWentWrongException("Bệnh án đã bị thu hồi / hủy, không thể phát hành!");
+        }
+
+        record.setStatus(com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED);
+        record.setPublishedAt(java.time.LocalDateTime.now());
+        MedicalRecord saved = medicalRecordRepository.save(record);
+
+        auditLogService.recordLog(user.getId(), "PUBLISH_RECORD", "MEDICAL_RECORD", saved.getId(), null,
+                "Phát hành chính thức bệnh án phiên bản v" + saved.getVersion() + " cho bệnh nhân xem");
+
+        log.info("Published medical record id={} (version={}) by user id={}", saved.getId(), saved.getVersion(), user.getId());
+        return mapper.toResponse(saved);
+    }
+
+    @Transactional
+    public MedicalRecordResponse voidMedicalRecord(Long id, String reason, Principal connectedUser) {
+        User user = getAuthenticatedUser(connectedUser);
+        MedicalRecord record = medicalRecordRepository.findByIdAndDeletedFalse(id)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy bệnh án id=" + id));
+
+        checkProfileAccess(record.getProfile(), user);
+
+        if (isDoctor(user)) {
+            if (record.getDoctor() != null && !record.getDoctor().getId().equals(user.getId())) {
+                throw new AccessDeniedException("Chỉ bác sĩ tạo bệnh án mới có quyền thu hồi / hủy bệnh án này!");
+            }
+        }
+
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new SomethingWentWrongException("Vui lòng cung cấp lý do thu hồi / hủy bệnh án!");
+        }
+
+        record.setStatus(com.spring.temp.domain.model.enums.EncounterStatus.VOIDED);
+        record.setVoidedReason(reason.trim());
+        record.setVoidedAt(java.time.LocalDateTime.now());
+        record.setVoidedByUserId(user.getId());
+        MedicalRecord saved = medicalRecordRepository.save(record);
+
+        auditLogService.recordLog(user.getId(), "VOID_RECORD", "MEDICAL_RECORD", saved.getId(), null,
+                "Thu hồi / hủy bệnh án. Lý do: " + reason.trim());
+
+        log.info("Voided medical record id={} by user id={}, reason: {}", saved.getId(), user.getId(), reason.trim());
+        return mapper.toResponse(saved);
+    }
+
+    public PageResponse<MedicalRecordSummaryResponse> getMyDoctorRecords(
+            com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable, Principal connectedUser) {
+        User user = getAuthenticatedUser(connectedUser);
+        Page<MedicalRecord> page;
+
+        if (isAdmin(user)) {
+            if (status != null) {
+                page = medicalRecordRepository.findByStatusAndDeletedFalse(status, pageable);
+            } else {
+                page = medicalRecordRepository.findByDeletedFalse(pageable);
+            }
+        } else {
+            if (status != null) {
+                page = medicalRecordRepository.findByDoctorIdAndStatusAndDeletedFalse(user.getId(), status, pageable);
+            } else {
+                page = medicalRecordRepository.findByDoctorIdAndDeletedFalse(user.getId(), pageable);
+            }
+        }
+
+        return PageResponse.of(page.map(mapper::toSummaryResponse));
     }
 
     // ==========================================

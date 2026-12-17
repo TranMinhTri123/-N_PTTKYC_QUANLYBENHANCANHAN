@@ -72,6 +72,14 @@ public class MedicalRecordResponse {
     private LocalDate revisitDate;
     private String notes;
     private String tags;
+    private EncounterStatus status;
+    private Integer version;
+    private Boolean isLatest;
+    private LocalDateTime publishedAt;
+    private String voidedReason;
+    private LocalDateTime voidedAt;
+    private Long doctorId;
+    private String doctorName;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

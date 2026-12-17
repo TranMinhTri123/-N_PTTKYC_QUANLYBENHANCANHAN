@@ -32,6 +32,20 @@ public interface MedicalRecordRepository extends JpaRepository<MedicalRecord, Lo
 
     Page<MedicalRecord> findByDoctorIdAndDeletedFalse(Long doctorId, Pageable pageable);
 
+    java.util.List<MedicalRecord> findByDoctorIdAndDeletedFalse(Long doctorId);
+
+    Page<MedicalRecord> findByDoctorIdAndStatusAndDeletedFalse(Long doctorId, com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable);
+
+    Page<MedicalRecord> findByStatusAndDeletedFalse(com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable);
+
+    Page<MedicalRecord> findByProfileIdInAndStatusAndIsLatestTrueAndDeletedFalse(java.util.List<Long> profileIds, com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable);
+
+    Page<MedicalRecord> findByProfileIdInAndRecordTypeAndStatusAndIsLatestTrueAndDeletedFalse(java.util.List<Long> profileIds, RecordType recordType, com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable);
+
+    Page<MedicalRecord> findByProfileIdAndStatusAndIsLatestTrueAndDeletedFalse(Long profileId, com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable);
+
+    Page<MedicalRecord> findByProfileIdAndRecordTypeAndStatusAndIsLatestTrueAndDeletedFalse(Long profileId, RecordType recordType, com.spring.temp.domain.model.enums.EncounterStatus status, Pageable pageable);
+
     Optional<MedicalRecord> findByIdAndStatusAndIsLatestTrueAndDeletedFalse(Long id, com.spring.temp.domain.model.enums.EncounterStatus status);
 
     boolean existsByDoctorIdAndPatientId(Long doctorId, Long patientId);

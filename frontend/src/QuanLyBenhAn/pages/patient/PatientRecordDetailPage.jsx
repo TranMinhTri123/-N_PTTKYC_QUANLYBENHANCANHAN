@@ -373,19 +373,21 @@ export const PatientRecordDetailPage = () => {
         >
           <Descriptions bordered size="small" column={{ xs: 1, sm: 3 }}>
             <Descriptions.Item label={record?.recordType === 'GENERAL' ? 'Khám toàn thân' : 'Hệ tuần hoàn'}>
-              {internalDetail.circulatorySystem || '-'}
+              {internalDetail.circulatorySystem || '---'}
             </Descriptions.Item>
-            <Descriptions.Item label={record?.recordType === 'GENERAL' ? 'Hạch & Tuyến giáp' : 'Hệ nội tiết'}>
-              {internalDetail.endocrineSystem || internalDetail.respiratorySystem || '-'}
+            <Descriptions.Item label={record?.recordType === 'GENERAL' ? 'Hạch & Tuyến giáp' : 'Hệ hô hấp'}>
+              {internalDetail.respiratorySystem || '---'}
             </Descriptions.Item>
-            <Descriptions.Item label={record?.recordType === 'GENERAL' ? 'Hội chứng lâm sàng' : 'Theo dõi bệnh mạn'}>
-              {internalDetail.chronicMonitoringSummary || internalDetail.digestiveSystem || '-'}
+            <Descriptions.Item label={record?.recordType === 'GENERAL' ? 'Hội chứng lâm sàng' : 'Hệ tiêu hóa'}>
+              {internalDetail.digestiveSystem || '---'}
             </Descriptions.Item>
             {record?.recordType !== 'GENERAL' && (
               <>
-                <Descriptions.Item label="Hệ hô hấp">{internalDetail.respiratorySystem || '-'}</Descriptions.Item>
-                <Descriptions.Item label="Hệ thần kinh">{internalDetail.nervousSystem || '-'}</Descriptions.Item>
-                <Descriptions.Item label="Hệ cơ xương khớp">{internalDetail.musculoskeletalSystem || '-'}</Descriptions.Item>
+                <Descriptions.Item label="Thận - Tiết niệu">{internalDetail.urinarySystem || '---'}</Descriptions.Item>
+                <Descriptions.Item label="Hệ thần kinh">{internalDetail.nervousSystem || '---'}</Descriptions.Item>
+                <Descriptions.Item label="Hệ cơ xương khớp">{internalDetail.musculoskeletalSystem || '---'}</Descriptions.Item>
+                <Descriptions.Item label="Hệ nội tiết">{internalDetail.endocrineSystem || '---'}</Descriptions.Item>
+                <Descriptions.Item label="Theo dõi bệnh mạn" span={2}>{internalDetail.chronicMonitoringSummary || '---'}</Descriptions.Item>
               </>
             )}
           </Descriptions>

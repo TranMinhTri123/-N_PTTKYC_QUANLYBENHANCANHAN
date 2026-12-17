@@ -3,6 +3,7 @@ package com.spring.temp.domain.controller;
 import com.spring.temp.domain.dto.common.ApiResponse;
 import com.spring.temp.domain.dto.common.PageResponse;
 import com.spring.temp.domain.dto.medicalrecord.*;
+import com.spring.temp.domain.model.enums.EncounterStatus;
 import com.spring.temp.domain.model.enums.RecordType;
 import com.spring.temp.domain.service.MedicalRecordService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -112,6 +113,46 @@ public class MedicalRecordController {
     ) {
         medicalRecordService.deleteMedicalRecord(id, connectedUser);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa bệnh án thành công!"));
+    }
+
+    @GetMapping("/my-records")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    @Operation(summary = "3.5b Bệnh án của tôi (Bác sĩ)", 
+               description = "Xem danh sách các bệnh án do chính bác sĩ phụ trách, có bộ lọc theo trạng thái DRAFT / COMPLETED / PUBLISHED / VOIDED")
+    public ResponseEntity<ApiResponse<PageResponse<MedicalRecordSummaryResponse>>> getMyRecords(
+            @RequestParam(required = false) EncounterStatus status,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            Principal connectedUser
+    ) {
+        PageResponse<MedicalRecordSummaryResponse> response = 
+                medicalRecordService.getMyDoctorRecords(status, pageable, connectedUser);
+        return ResponseEntity.ok(ApiResponse.success(response, "Lấy danh sách bệnh án của tôi thành công!"));
+    }
+
+    @PutMapping("/{id}/publish")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    @Operation(summary = "3.5c Phát hành bệnh án cho bệnh nhân", 
+               description = "Chuyển trạng thái sang PUBLISHED để bệnh nhân xem được trên Cổng thông tin")
+    public ResponseEntity<ApiResponse<MedicalRecordResponse>> publishRecord(
+            @PathVariable Long id,
+            Principal connectedUser
+    ) {
+        MedicalRecordResponse response = medicalRecordService.publishMedicalRecord(id, connectedUser);
+        return ResponseEntity.ok(ApiResponse.success(response, "Phát hành bệnh án thành công!"));
+    }
+
+    @PutMapping("/{id}/void")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    @Operation(summary = "3.5d Thu hồi / Hủy bệnh án (kèm lý do)", 
+               description = "Thu hồi bệnh án đã phát hành, ghi nhận lý do và ẩn khỏi phía bệnh nhân")
+    public ResponseEntity<ApiResponse<MedicalRecordResponse>> voidRecord(
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, String> body,
+            Principal connectedUser
+    ) {
+        String reason = body != null ? body.get("reason") : null;
+        MedicalRecordResponse response = medicalRecordService.voidMedicalRecord(id, reason, connectedUser);
+        return ResponseEntity.ok(ApiResponse.success(response, "Thu hồi bệnh án thành công!"));
     }
 
     // ==========================================

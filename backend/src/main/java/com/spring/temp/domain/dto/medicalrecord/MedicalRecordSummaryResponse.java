@@ -37,5 +37,13 @@ public class MedicalRecordSummaryResponse {
     private DischargeType dischargeType;
     private Integer totalTreatmentDays;
     private String tags;
+    private com.spring.temp.domain.model.enums.EncounterStatus status;
+    private Integer version;
+    private Boolean isLatest;
+    private LocalDateTime publishedAt;
+    private String voidedReason;
+    private LocalDateTime voidedAt;
+    private Long doctorId;
+    private String doctorName;
     private LocalDateTime createdAt;
 }

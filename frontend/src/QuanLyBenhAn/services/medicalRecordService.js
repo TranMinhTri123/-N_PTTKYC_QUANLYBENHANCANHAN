@@ -99,6 +99,10 @@ export const medicalRecordService = {
     return await axiosClient.get(`/medical-records/${id}`);
   },
 
+  getRecordById: async (id) => {
+    return await axiosClient.get(`/medical-records/${id}`);
+  },
+
   getRecord: async (id) => {
     return await axiosClient.get(`/medical-records/${id}`);
   },
@@ -147,6 +151,21 @@ export const medicalRecordService = {
   // Dòng thời gian Timeline điều trị
   getTimeline: async (recordId) => {
     return await axiosClient.get(`/medical-records/${recordId}/timeline`);
+  },
+
+  // Lấy danh sách bệnh án do bác sĩ phụ trách (hỗ trợ lọc DRAFT, COMPLETED, PUBLISHED, VOIDED)
+  getMyRecords: async (params = {}) => {
+    return await axiosClient.get('/medical-records/my-records', { params });
+  },
+
+  // Phát hành bệnh án cho bệnh nhân
+  publishRecord: async (id) => {
+    return await axiosClient.put(`/medical-records/${id}/publish`);
+  },
+
+  // Thu hồi / hủy bệnh án kèm lý do
+  voidRecord: async (id, reason) => {
+    return await axiosClient.put(`/medical-records/${id}/void`, { reason });
   },
 
   // Tải file PDF Bệnh án chuẩn A4 Bộ Y Tế (Download Blob)

@@ -44,7 +44,7 @@ public class MedicalRecord {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     @Builder.Default
-    private EncounterStatus status = EncounterStatus.PUBLISHED;
+    private EncounterStatus status = EncounterStatus.DRAFT;
 
     @Column(columnDefinition = "NVARCHAR(MAX)")
     private String doctorInternalNotes;
@@ -59,6 +59,17 @@ public class MedicalRecord {
     private Boolean isLatest = true;
 
     private LocalDateTime publishedAt;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String voidedReason;
+
+    private LocalDateTime voidedAt;
+
+    private Long voidedByUserId;
+
+    private LocalDateTime deletedAt;
+
+    private Long deletedByUserId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
