@@ -27,7 +27,7 @@ public class Patient {
     @Column(name = "mrn", nullable = false, unique = true, length = 50)
     private String mrn; // Medical Record Number (Mã bệnh nhân duy nhất)
 
-    @Column(name = "full_name", nullable = false, length = 150)
+    @Column(name = "full_name", nullable = false, columnDefinition = "NVARCHAR(150)")
     private String fullName;
 
     @Column(name = "date_of_birth", nullable = false)
@@ -46,10 +46,10 @@ public class Patient {
     @Column(name = "blood_type", length = 30)
     private String bloodType; // A+, B+, AB+, O+, ...
 
-    @Column(name = "allergies", length = 500)
+    @Column(name = "allergies", columnDefinition = "NVARCHAR(500)")
     private String allergies; // Tiền sử dị ứng thuốc/thức ăn
 
-    @Column(name = "address", length = 255)
+    @Column(name = "address", columnDefinition = "NVARCHAR(255)")
     private String address;
 
     @CreatedDate

@@ -19,13 +19,13 @@ public class Department {
     @Column(nullable = false, unique = true, length = 50)
     private String code; // Ví dụ: NOITONGHOP, NGOAI, SAN, NHI, CAPCUU
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, columnDefinition = "NVARCHAR(150)")
     private String name; // Khoa Nội Tổng Hợp, Khoa Ngoại Chấn Thương...
 
-    @Column(length = 100)
+    @Column(columnDefinition = "NVARCHAR(100)")
     private String location; // Tầng 3 - Tòa nhà A
 
-    @Column(length = 255)
+    @Column(columnDefinition = "NVARCHAR(255)")
     private String description;
 }
 

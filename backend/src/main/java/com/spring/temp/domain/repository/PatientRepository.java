@@ -10,5 +10,6 @@ import java.util.Optional;
 public interface PatientRepository extends JpaRepository<Patient, Long> {
     Optional<Patient> findByMrn(String mrn);
     boolean existsByMrn(String mrn);
+    org.springframework.data.domain.Page<Patient> findByIdIn(java.util.List<Long> ids, org.springframework.data.domain.Pageable pageable);
 }
 

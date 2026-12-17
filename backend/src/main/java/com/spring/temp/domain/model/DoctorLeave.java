@@ -28,10 +28,10 @@ public class DoctorLeave {
     @Column(nullable = false)
     private LocalDate leaveDate;
 
-    @Column(length = 50)
+    @Column(columnDefinition = "NVARCHAR(50)")
     private String leaveType; // Nghỉ phép thường niên, Nghỉ lễ / Tết, Hội nghị chuyên môn...
 
-    @Column(length = 500)
+    @Column(columnDefinition = "NVARCHAR(500)")
     private String reason;
 
     @CreatedDate

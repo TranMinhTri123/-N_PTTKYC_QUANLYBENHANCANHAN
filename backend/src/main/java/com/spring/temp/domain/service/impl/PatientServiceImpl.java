@@ -32,6 +32,7 @@ public class PatientServiceImpl implements PatientService {
     private final UserPatientLinkRepository userPatientLinkRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final com.spring.temp.domain.service.CareAssignmentService careAssignmentService;
 
     // Bộ nhớ kiểm soát chống brute-force (Rate Limiting 5 lần sai -> Khóa 30 phút)
     private static class AttemptCounter {
@@ -167,6 +168,22 @@ public class PatientServiceImpl implements PatientService {
     @Override
     @Transactional(readOnly = true)
     public Page<PatientResponse> getAllPatients(Pageable pageable) {
+        org.springframework.security.core.Authentication auth = 
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated()) {
+            User currentUser = userRepository.findByEmail(auth.getName()).orElse(null);
+            if (currentUser != null && currentUser.getRoles() != null) {
+                boolean isAdmin = currentUser.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
+                boolean isDoctor = currentUser.getRoles().stream().anyMatch(r -> "ROLE_DOCTOR".equals(r.getName()));
+                if (isDoctor && !isAdmin) {
+                    java.util.List<Long> activeIds = careAssignmentService.getActivePatientIdsForDoctor(currentUser.getId());
+                    if (activeIds.isEmpty()) {
+                        return Page.empty(pageable);
+                    }
+                    return patientRepository.findByIdIn(activeIds, pageable).map(this::mapToResponse);
+                }
+            }
+        }
         return patientRepository.findAll(pageable).map(this::mapToResponse);
     }
 
@@ -181,6 +198,20 @@ public class PatientServiceImpl implements PatientService {
     @Override
     @Transactional(readOnly = true)
     public PatientResponse getPatientById(Long id) {
+        org.springframework.security.core.Authentication auth = 
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated()) {
+            User currentUser = userRepository.findByEmail(auth.getName()).orElse(null);
+            if (currentUser != null && currentUser.getRoles() != null) {
+                boolean isAdmin = currentUser.getRoles().stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
+                boolean isDoctor = currentUser.getRoles().stream().anyMatch(r -> "ROLE_DOCTOR".equals(r.getName()));
+                if (isDoctor && !isAdmin) {
+                    if (!careAssignmentService.canAccessPatient(currentUser.getId(), id, com.spring.temp.domain.model.enums.AccessType.READ_PATIENT_PROFILE)) {
+                        throw new org.springframework.security.access.AccessDeniedException("Bác sĩ không có quan hệ điều trị với bệnh nhân này!");
+                    }
+                }
+            }
+        }
         return patientRepository.findById(id)
                 .map(this::mapToResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ bệnh nhân ID: " + id));

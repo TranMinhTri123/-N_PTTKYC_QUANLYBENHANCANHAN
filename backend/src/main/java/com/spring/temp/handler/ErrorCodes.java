@@ -7,12 +7,12 @@ import static org.springframework.http.HttpStatus.*;
 
 @Getter
 public enum ErrorCodes {
-    NO_CODE(0, NOT_IMPLEMENTED,"No code"),
-    INCORRECT_CURRENT_PASSWORD(300,BAD_REQUEST,"Current password is incorrect"),
-    NEW_PASSWORD_DOES_NOT_MATCH(301,BAD_REQUEST,"The new password does not match"),
-    ACCOUNT_LOCKED(302,FORBIDDEN,"User account is locked"),
-    ACCOUNT_DISABLED(303,FORBIDDEN,"User account is disabled"),
-    BAD_CREDENTIALS(304,FORBIDDEN,"Bad credentials !"),
+    NO_CODE(0, NOT_IMPLEMENTED, "Lỗi không xác định"),
+    INCORRECT_CURRENT_PASSWORD(300, BAD_REQUEST, "Mật khẩu hiện tại không chính xác"),
+    NEW_PASSWORD_DOES_NOT_MATCH(301, BAD_REQUEST, "Mật khẩu xác nhận không khớp"),
+    ACCOUNT_LOCKED(302, FORBIDDEN, "Tài khoản đã bị tạm khóa"),
+    ACCOUNT_DISABLED(303, FORBIDDEN, "Tài khoản chưa được kích hoạt hoặc đã bị vô hiệu hóa"),
+    BAD_CREDENTIALS(304, FORBIDDEN, "Email hoặc mật khẩu không chính xác!"),
     ;
 
     private final int code;

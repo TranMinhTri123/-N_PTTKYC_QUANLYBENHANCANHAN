@@ -58,6 +58,24 @@ public class DataInitializer implements CommandLineRunner {
             """;
             jdbcTemplate.execute(sql);
             log.info("Successfully ensured health_profiles.blood_type column has sufficient length (VARCHAR(30)).");
+
+            // Cập nhật check constraint cho EncounterStatus bao gồm VOIDED
+            try {
+                jdbcTemplate.execute("""
+                    DECLARE @chkName NVARCHAR(256);
+                    SELECT @chkName = cc.name 
+                    FROM sys.check_constraints cc 
+                    JOIN sys.columns c ON cc.parent_object_id = c.object_id AND cc.parent_column_id = c.column_id 
+                    WHERE cc.parent_object_id = OBJECT_ID('medical_records') AND c.name = 'status';
+                    IF @chkName IS NOT NULL
+                    BEGIN
+                        EXEC('ALTER TABLE medical_records DROP CONSTRAINT ' + @chkName);
+                    END
+                    ALTER TABLE medical_records ADD CONSTRAINT CK_medical_records_status CHECK (status IN ('DRAFT', 'COMPLETED', 'PUBLISHED', 'VOIDED'));
+                """);
+            } catch (Exception ex) {
+                // Ignore if already applied
+            }
         } catch (Exception e) {
             log.warn("Could not update health_profiles columns: {}", e.getMessage());
         }
@@ -151,6 +169,31 @@ public class DataInitializer implements CommandLineRunner {
             log.info("Successfully ensured medical_appointments check constraints are up to date.");
         } catch (Exception e) {
             log.warn("Could not update medical_appointments check constraints: {}", e.getMessage());
+        }
+
+        try {
+            String unicodeSql = """
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'medical_appointments' AND column_name = 'doctor_note' AND data_type = 'varchar')
+                    ALTER TABLE medical_appointments ALTER COLUMN doctor_note NVARCHAR(1000);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'medical_appointments' AND column_name = 'notes' AND data_type = 'varchar')
+                    ALTER TABLE medical_appointments ALTER COLUMN notes NVARCHAR(1000);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'doctor_leaves' AND column_name = 'reason' AND data_type = 'varchar')
+                    ALTER TABLE doctor_leaves ALTER COLUMN reason NVARCHAR(500);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'doctor_leaves' AND column_name = 'leave_type' AND data_type = 'varchar')
+                    ALTER TABLE doctor_leaves ALTER COLUMN leave_type NVARCHAR(50);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'patients' AND column_name = 'full_name' AND data_type = 'varchar')
+                    ALTER TABLE patients ALTER COLUMN full_name NVARCHAR(150);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'patients' AND column_name = 'address' AND data_type = 'varchar')
+                    ALTER TABLE patients ALTER COLUMN address NVARCHAR(255);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'patients' AND column_name = 'allergies' AND data_type = 'varchar')
+                    ALTER TABLE patients ALTER COLUMN allergies NVARCHAR(500);
+                IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'audit_logs' AND column_name = 'details' AND data_type = 'varchar')
+                    ALTER TABLE audit_logs ALTER COLUMN details NVARCHAR(1000);
+            """;
+            jdbcTemplate.execute(unicodeSql);
+            log.info("Successfully verified and ensured unicode NVARCHAR column types.");
+        } catch (Exception e) {
+            log.warn("Could not update unicode column types: {}", e.getMessage());
         }
     }
 

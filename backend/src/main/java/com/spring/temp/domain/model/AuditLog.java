@@ -39,7 +39,7 @@ public class AuditLog {
     @Column(name = "ip_address", length = 50)
     private String ipAddress;
 
-    @Column(name = "details", length = 500)
+    @Column(name = "details", columnDefinition = "NVARCHAR(1000)")
     private String details;
 
     @CreatedDate
