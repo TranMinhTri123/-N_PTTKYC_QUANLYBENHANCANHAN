@@ -16,11 +16,13 @@ import axios from 'axios';
 import medicalRecordService from '../../services/medicalRecordService';
 import appointmentService from '../../services/appointmentService';
 import { formatDate } from '../../utils/formatters';
+import { useAuth } from '../../context/AuthContext';
 
 const { Title, Text, Paragraph } = Typography;
 
 export const PatientDashboardPage = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState([]);
   const [linkedPatient, setLinkedPatient] = useState(null);
@@ -86,28 +88,6 @@ export const PatientDashboardPage = () => {
         </Button>
       </div>
 
-      {/* CẢNH BÁO NẾU CHƯA LIÊN KẾT MRN */}
-      {!linkedPatient && (
-        <Alert
-          message="Bạn chưa liên kết Mã Bệnh Nhân (MRN)"
-          description="Để xem được lịch sử khám bệnh, đơn thuốc và kết quả cận lâm sàng của bệnh viện, vui lòng nhập Mã Bệnh Nhân được cấp trên sổ khám hoặc đơn thuốc."
-          type="warning"
-          showIcon
-          action={
-            <Button
-              type="primary"
-              size="small"
-              icon={<LinkOutlined />}
-              onClick={() => navigate('/patient/link')}
-              style={{ background: '#f59e0b', borderColor: '#f59e0b' }}
-            >
-              Liên Kết Ngay
-            </Button>
-          }
-          style={{ marginBottom: 20, borderRadius: 8 }}
-        />
-      )}
-
       {/* THÔNG TIN HỒ SƠ CHÍNH CHỦ ĐÃ LIÊN KẾT */}
       {linkedPatient && (
         <Card
@@ -120,13 +100,13 @@ export const PatientDashboardPage = () => {
           title={
             <Space>
               <CheckCircleOutlined style={{ color: '#10b981' }} />
-              <span style={{ fontWeight: 600 }}>Hồ Sơ Y Tế Bệnh Nhân (MRN: {linkedPatient.mrn})</span>
+              <span style={{ fontWeight: 600 }}>Hồ Sơ Y Tế Bệnh Nhân: {linkedPatient.fullName}</span>
               <Tag color="success">ĐÃ XÁC THỰC</Tag>
             </Space>
           }
           extra={
-            <Button type="link" onClick={() => navigate('/patient/link')}>
-              Chi Tiết Hồ Sơ
+            <Button type="link" onClick={() => navigate('/patient/records')}>
+              Xem Bệnh Án
             </Button>
           }
         >
@@ -158,8 +138,8 @@ export const PatientDashboardPage = () => {
         <Col xs={24} sm={12} lg={6}>
           <Card className="medical-card" style={{ borderRadius: 10, borderLeft: '4px solid #0284c7' }}>
             <Statistic
-              title={<span style={{ fontWeight: 600 }}>Mã Bệnh Nhân (MRN)</span>}
-              value={linkedPatient?.mrn || 'Chưa liên kết'}
+              title={<span style={{ fontWeight: 600 }}>Hồ Sơ Bệnh Nhân</span>}
+              value={user?.fullName || 'Chính chủ'}
               prefix={<IdcardOutlined style={{ color: '#0284c7' }} />}
             />
           </Card>

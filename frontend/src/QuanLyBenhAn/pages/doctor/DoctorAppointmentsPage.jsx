@@ -182,6 +182,16 @@ export const DoctorAppointmentsPage = () => {
       }
 
       return true;
+    }).sort((a, b) => {
+      // 1. Ưu tiên các lịch hẹn CHỜ TIẾP NHẬN (PENDING) lên trên cùng để bác sĩ xử lý ngay
+      const aPending = a.status === 'PENDING' ? 1 : 0;
+      const bPending = b.status === 'PENDING' ? 1 : 0;
+      if (aPending !== bPending) {
+        return bPending - aPending;
+      }
+
+      // 2. Tiếp theo ưu tiên lịch mới nhất (ID cao hơn / vừa tạo) lên hàng đầu
+      return (b.id || 0) - (a.id || 0);
     });
   }, [appointments, searchText, statusFilter, dateFilter, customDate]);
 
@@ -344,6 +354,8 @@ export const DoctorAppointmentsPage = () => {
       dataIndex: 'id',
       key: 'id',
       width: 100,
+      sorter: (a, b) => (a.id || 0) - (b.id || 0),
+      defaultSortOrder: 'descend',
       render: (id) => <Tag color="blue" style={{ fontWeight: 600 }}>#LH-{id}</Tag>,
     },
     {
@@ -351,6 +363,7 @@ export const DoctorAppointmentsPage = () => {
       dataIndex: 'appointmentTime',
       key: 'appointmentTime',
       width: 170,
+      sorter: (a, b) => dayjs(a.appointmentTime).unix() - dayjs(b.appointmentTime).unix(),
       render: (time) => {
         if (!time) return <Text type="secondary">Chưa định ngày</Text>;
         const d = dayjs(time);
@@ -452,8 +465,16 @@ export const DoctorAppointmentsPage = () => {
       title: 'Trạng Thái',
       dataIndex: 'status',
       key: 'status',
-      width: 140,
-      render: (status) => {
+      width: 150,
+      render: (status, record) => {
+        if (record.appointmentType === 'FOLLOW_UP' && status === 'PENDING') {
+          return (
+            <Tag color="cyan" style={{ fontWeight: 600, padding: '2px 8px' }}>
+              <Badge status="processing" style={{ marginRight: 6 }} />
+              Chờ BN xác nhận
+            </Tag>
+          );
+        }
         const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.PENDING;
         return (
           <Tag color={cfg.color} style={{ fontWeight: 600, padding: '2px 8px' }}>
@@ -468,12 +489,19 @@ export const DoctorAppointmentsPage = () => {
       key: 'actions',
       width: 220,
       render: (_, record) => {
-        const isPending = record.status === 'PENDING';
+        const isFollowUp = record.appointmentType === 'FOLLOW_UP';
+        const isPending = record.status === 'PENDING' && !isFollowUp;
         const isConfirmed = record.status === 'CONFIRMED' || record.status === 'SCHEDULED';
         const isRescheduled = record.status === 'RESCHEDULED';
 
         return (
           <Space direction="vertical" size={6} style={{ width: '100%' }}>
+            {isFollowUp && (
+              <Tag color="purple" style={{ width: 'fit-content', fontWeight: 600 }}>
+                🗓️ Lịch hẹn tái khám do Bác sĩ chỉ định
+              </Tag>
+            )}
+
             {isPending && (
               <Space wrap size={4}>
                 <Button

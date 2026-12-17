@@ -12,24 +12,24 @@ import java.util.List;
 
 public interface MedicalAppointmentRepository extends JpaRepository<MedicalAppointment, Long> {
 
-    List<MedicalAppointment> findByProfileIdOrderByAppointmentTimeAsc(Long profileId);
+    List<MedicalAppointment> findByProfileIdOrderByAppointmentTimeDesc(Long profileId);
 
     Page<MedicalAppointment> findByProfileIdOrderByAppointmentTimeDesc(Long profileId, Pageable pageable);
 
-    List<MedicalAppointment> findByProfileIdInOrderByAppointmentTimeAsc(List<Long> profileIds);
+    List<MedicalAppointment> findByProfileIdInOrderByAppointmentTimeDesc(List<Long> profileIds);
 
     Page<MedicalAppointment> findByProfileIdInOrderByAppointmentTimeDesc(List<Long> profileIds, Pageable pageable);
 
-    List<MedicalAppointment> findAllByOrderByAppointmentTimeAsc();
+    List<MedicalAppointment> findAllByOrderByAppointmentTimeDesc();
 
     Page<MedicalAppointment> findAllByOrderByAppointmentTimeDesc(Pageable pageable);
 
     List<MedicalAppointment> findByReminderEnabledTrueAndAppointmentTimeBetween(
             LocalDateTime startTime, LocalDateTime endTime);
 
-    List<MedicalAppointment> findByDoctorIdOrderByAppointmentTimeAsc(Long doctorId);
+    List<MedicalAppointment> findByDoctorIdOrderByAppointmentTimeDesc(Long doctorId);
 
-    @Query("SELECT a FROM MedicalAppointment a WHERE a.doctorId = :doctorId OR LOWER(a.doctorName) LIKE LOWER(CONCAT('%', :doctorName, '%')) ORDER BY a.appointmentTime ASC")
+    @Query("SELECT a FROM MedicalAppointment a WHERE a.doctorId = :doctorId OR LOWER(a.doctorName) LIKE LOWER(CONCAT('%', :doctorName, '%')) ORDER BY CASE WHEN a.status = com.spring.temp.domain.model.enums.AppointmentStatus.PENDING THEN 0 ELSE 1 END, a.id DESC")
     List<MedicalAppointment> findByDoctorIdOrDoctorName(@Param("doctorId") Long doctorId, @Param("doctorName") String doctorName);
 
     List<MedicalAppointment> findByPatientIdOrderByAppointmentTimeDesc(Long patientId);

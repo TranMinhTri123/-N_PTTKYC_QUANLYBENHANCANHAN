@@ -38,6 +38,7 @@ export const PatientAppointmentsPage = () => {
 
       if (appRes.status === 'fulfilled') {
         const list = Array.isArray(appRes.value?.data) ? appRes.value.data : (appRes.value?.data?.content || []);
+        list.sort((a, b) => (b.id || 0) - (a.id || 0));
         setAppointments(list);
       }
       if (profRes.status === 'fulfilled') {
@@ -147,9 +148,14 @@ export const PatientAppointmentsPage = () => {
               key: 'status',
               render: (_, record) => {
                 const status = record.status;
+                const isFollowUp = record.appointmentType === 'FOLLOW_UP';
                 let statusTag = <Tag color="processing">Chờ Khám</Tag>;
                 if (status === 'PENDING') {
-                  statusTag = <Tag color="warning" icon={<ClockCircleOutlined />}>Chờ bác sĩ tiếp nhận</Tag>;
+                  statusTag = isFollowUp ? (
+                    <Tag color="purple" icon={<ClockCircleOutlined />}>Bác sĩ hẹn tái khám (Chờ bạn xác nhận)</Tag>
+                  ) : (
+                    <Tag color="warning" icon={<ClockCircleOutlined />}>Chờ bác sĩ tiếp nhận</Tag>
+                  );
                 } else if (status === 'CONFIRMED' || status === 'SCHEDULED') {
                   statusTag = <Tag color="success" icon={<CheckCircleOutlined />}>Bác sĩ đã đồng ý xếp lịch</Tag>;
                 } else if (status === 'RESCHEDULED') {
@@ -181,9 +187,36 @@ export const PatientAppointmentsPage = () => {
               title: 'Thao Tác',
               key: 'actions',
               render: (_, record) => {
+                const isFollowUp = record.appointmentType === 'FOLLOW_UP';
+                const canPatientConfirm = isFollowUp && record.status === 'PENDING';
                 const canCancel = record.status === 'PENDING' || record.status === 'CONFIRMED';
                 return (
                   <Space>
+                    {canPatientConfirm && (
+                      <Button
+                        type="primary"
+                        size="small"
+                        icon={<CheckCircleOutlined />}
+                        style={{ background: '#059669', borderColor: '#059669' }}
+                        onClick={async () => {
+                          try {
+                            await appointmentService.updateStatus(record.id, 'CONFIRMED');
+                            notification.success({
+                              message: 'Đã xác nhận lịch tái khám',
+                              description: 'Bạn đã xác nhận lịch hẹn tái khám theo chỉ định của Bác sĩ thành công!',
+                            });
+                            loadData();
+                          } catch (err) {
+                            notification.error({
+                              message: 'Lỗi xác nhận',
+                              description: err.message || 'Không thể xác nhận lịch tái khám.',
+                            });
+                          }
+                        }}
+                      >
+                        Xác Nhận Đi Khám
+                      </Button>
+                    )}
                     {canCancel && (
                       <Button
                         size="small"

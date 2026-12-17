@@ -77,9 +77,9 @@ public class MedicalAppointment {
     @Builder.Default
     private Boolean reminderEnabled = true;
 
-    @Column(length = 1000)
+    @Column(name = "notes", columnDefinition = "NVARCHAR(1000)")
     private String notes;
 
-    @Column(name = "doctor_note", length = 1000)
+    @Column(name = "doctor_note", columnDefinition = "NVARCHAR(1000)")
     private String doctorNote;
 }

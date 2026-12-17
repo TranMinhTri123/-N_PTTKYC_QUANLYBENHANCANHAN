@@ -11,6 +11,7 @@ import com.spring.temp.domain.model.Patient;
 import com.spring.temp.domain.model.User;
 import com.spring.temp.domain.model.UserPatientLink;
 import com.spring.temp.domain.model.enums.AppointmentStatus;
+import com.spring.temp.domain.model.enums.AppointmentType;
 import com.spring.temp.domain.repository.HealthProfileRepository;
 import com.spring.temp.domain.repository.MedicalAppointmentRepository;
 import com.spring.temp.domain.repository.MedicalRecordRepository;
@@ -44,6 +45,7 @@ public class MedicalAppointmentService {
     private final UserRepository userRepository;
     private final PatientRepository patientRepository;
     private final UserPatientLinkRepository userPatientLinkRepository;
+    private final CareAssignmentService careAssignmentService;
     private final com.spring.temp.domain.repository.DoctorLeaveRepository doctorLeaveRepository;
     private final com.spring.temp.domain.repository.DoctorScheduleRepository doctorScheduleRepository;
 
@@ -135,6 +137,24 @@ public class MedicalAppointmentService {
             }
         }
 
+        // Đảm bảo luôn có đối tượng Patient cho hồ sơ
+        if (patient == null && profile != null) {
+            final HealthProfile targetProfile = profile;
+            patient = patientRepository.findByMrn("MRN-" + targetProfile.getId())
+                    .orElseGet(() -> {
+                        Patient p = Patient.builder()
+                                .mrn("MRN-" + targetProfile.getId())
+                                .fullName(targetProfile.getFullName())
+                                .dateOfBirth(targetProfile.getDateOfBirth() != null ? targetProfile.getDateOfBirth() : java.time.LocalDate.of(1990, 1, 1))
+                                .gender(targetProfile.getGender() != null ? targetProfile.getGender() : com.spring.temp.domain.model.enums.Gender.MALE)
+                                .nationalId(targetProfile.getCccd())
+                                .phone(targetProfile.getPhone())
+                                .address(targetProfile.getAddressDetail())
+                                .build();
+                        return patientRepository.save(p);
+                    });
+        }
+
         MedicalRecord record = null;
         if (request.getMedicalRecordId() != null) {
             record = medicalRecordRepository.findById(request.getMedicalRecordId()).orElse(null);
@@ -172,6 +192,13 @@ public class MedicalAppointmentService {
                 .build();
 
         MedicalAppointment saved = appointmentRepository.save(appointment);
+
+        // Thiết lập quan hệ điều trị nếu lịch ở trạng thái CONFIRMED
+        if (saved.getStatus() == AppointmentStatus.CONFIRMED && saved.getDoctorId() != null && patient != null) {
+            careAssignmentService.establishCareRelationship(
+                    saved.getDoctorId(), patient.getId(), com.spring.temp.domain.model.enums.CareAssignmentSource.APPOINTMENT,
+                    saved.getId(), "Lịch hẹn khám được xác nhận");
+        }
         return mapToResponse(saved);
     }
 
@@ -182,7 +209,7 @@ public class MedicalAppointmentService {
             HealthProfile profile = healthProfileRepository.findById(profileId)
                     .orElseThrow(() -> new NotFoundException("Không tìm thấy hồ sơ sức khỏe"));
             checkProfileOwnership(profile, currentUser);
-            return appointmentRepository.findByProfileIdOrderByAppointmentTimeAsc(profileId)
+            return appointmentRepository.findByProfileIdOrderByAppointmentTimeDesc(profileId)
                     .stream()
                     .map(this::mapToResponse)
                     .collect(Collectors.toList());
@@ -193,7 +220,7 @@ public class MedicalAppointmentService {
         boolean isDoctor = currentUser.getRoles().stream().anyMatch(r -> "ROLE_DOCTOR".equals(r.getName()));
 
         if (isAdmin) {
-            return appointmentRepository.findAllByOrderByAppointmentTimeAsc()
+            return appointmentRepository.findAllByOrderByAppointmentTimeDesc()
                     .stream()
                     .map(this::mapToResponse)
                     .collect(Collectors.toList());
@@ -220,7 +247,7 @@ public class MedicalAppointmentService {
         List<HealthProfile> userProfiles = healthProfileRepository.findByUserIdAndDeletedFalse(currentUser.getId());
         if (!userProfiles.isEmpty()) {
             List<Long> profileIds = userProfiles.stream().map(HealthProfile::getId).collect(Collectors.toList());
-            return appointmentRepository.findByProfileIdInOrderByAppointmentTimeAsc(profileIds)
+            return appointmentRepository.findByProfileIdInOrderByAppointmentTimeDesc(profileIds)
                     .stream()
                     .map(this::mapToResponse)
                     .collect(Collectors.toList());
@@ -243,7 +270,7 @@ public class MedicalAppointmentService {
     @Transactional(readOnly = true)
     public List<MedicalAppointmentResponse> getUpcomingAppointments(Long profileId) {
         if (profileId != null) {
-            return appointmentRepository.findByProfileIdOrderByAppointmentTimeAsc(profileId)
+            return appointmentRepository.findByProfileIdOrderByAppointmentTimeDesc(profileId)
                     .stream()
                     .filter(this::isUpcoming)
                     .map(this::mapToResponse)
@@ -256,7 +283,7 @@ public class MedicalAppointmentService {
 
         List<MedicalAppointment> list;
         if (isAdmin) {
-            list = appointmentRepository.findAllByOrderByAppointmentTimeAsc();
+            list = appointmentRepository.findAllByOrderByAppointmentTimeDesc();
         } else if (isDoctor) {
             String doctorLastName = currentUser.getLastName() != null ? currentUser.getLastName()
                     : currentUser.fullName();
@@ -273,7 +300,7 @@ public class MedicalAppointmentService {
                     return List.of();
                 }
                 List<Long> profileIds = userProfiles.stream().map(HealthProfile::getId).collect(Collectors.toList());
-                list = appointmentRepository.findByProfileIdInOrderByAppointmentTimeAsc(profileIds);
+                list = appointmentRepository.findByProfileIdInOrderByAppointmentTimeDesc(profileIds);
             }
         }
 
@@ -311,25 +338,44 @@ public class MedicalAppointmentService {
             if (appointment.getProfile() != null) {
                 checkProfileOwnership(appointment.getProfile(), currentUser);
             }
-            if (status != AppointmentStatus.CANCELLED) {
+            boolean isPatientConfirmingFollowUp = status == AppointmentStatus.CONFIRMED
+                    && appointment.getAppointmentType() == AppointmentType.FOLLOW_UP;
+
+            if (status != AppointmentStatus.CANCELLED && !isPatientConfirmingFollowUp) {
                 throw new AccessDeniedException(
-                        "Bệnh nhân chỉ có quyền hủy lịch hẹn, không được tự ý đổi sang trạng thái khác!");
+                        "Bệnh nhân chỉ có quyền hủy lịch hẹn hoặc xác nhận lịch tái khám do bác sĩ chỉ định!");
             }
-            // Cho phép người bệnh hủy khi lịch đang ở PENDING, CONFIRMED, SCHEDULED hoặc RESCHEDULED
-            if (appointment.getStatus() != AppointmentStatus.PENDING
-                    && appointment.getStatus() != AppointmentStatus.CONFIRMED
-                    && appointment.getStatus() != AppointmentStatus.SCHEDULED
-                    && appointment.getStatus() != AppointmentStatus.RESCHEDULED) {
-                throw new BadRequestException("Không thể hủy lịch hẹn đã hoàn thành hoặc đã bị hủy trước đó!");
-            }
-            if (appointment.getAppointmentTime() != null
-                    && appointment.getAppointmentTime().isBefore(LocalDateTime.now().plusHours(2))) {
-                throw new BadRequestException("Chỉ được hủy lịch hẹn trước giờ khám tối thiểu 2 tiếng!");
+            if (status == AppointmentStatus.CANCELLED) {
+                // Cho phép người bệnh hủy khi lịch đang ở PENDING, CONFIRMED, SCHEDULED hoặc RESCHEDULED
+                if (appointment.getStatus() != AppointmentStatus.PENDING
+                        && appointment.getStatus() != AppointmentStatus.CONFIRMED
+                        && appointment.getStatus() != AppointmentStatus.SCHEDULED
+                        && appointment.getStatus() != AppointmentStatus.RESCHEDULED) {
+                    throw new BadRequestException("Không thể hủy lịch hẹn đã hoàn thành hoặc đã bị hủy trước đó!");
+                }
+                if (appointment.getAppointmentTime() != null
+                        && appointment.getAppointmentTime().isBefore(LocalDateTime.now().plusHours(2))) {
+                    throw new BadRequestException("Chỉ được hủy lịch hẹn trước giờ khám tối thiểu 2 tiếng!");
+                }
             }
         }
 
         appointment.setStatus(status);
         MedicalAppointment saved = appointmentRepository.save(appointment);
+
+        if (saved.getPatient() != null && saved.getDoctorId() != null) {
+            if (status == AppointmentStatus.CONFIRMED) {
+                careAssignmentService.establishCareRelationship(
+                        saved.getDoctorId(), saved.getPatient().getId(),
+                        com.spring.temp.domain.model.enums.CareAssignmentSource.APPOINTMENT, saved.getId(),
+                        "Lịch hẹn được xác nhận (CONFIRMED)");
+            } else if (status == AppointmentStatus.CANCELLED || status == AppointmentStatus.COMPLETED) {
+                careAssignmentService.closeCareRelationshipBySource(
+                        com.spring.temp.domain.model.enums.CareAssignmentSource.APPOINTMENT, saved.getId(),
+                        "Lịch hẹn kết thúc: " + status);
+            }
+        }
+
         return mapToResponse(saved);
     }
 
@@ -381,6 +427,13 @@ public class MedicalAppointmentService {
 
         if ("CONFIRM".equals(action)) {
             appointment.setStatus(AppointmentStatus.CONFIRMED);
+            if (appointment.getPatient() != null) {
+                Long docId = appointment.getDoctorId() != null ? appointment.getDoctorId() : currentUser.getId();
+                careAssignmentService.establishCareRelationship(
+                        docId, appointment.getPatient().getId(),
+                        com.spring.temp.domain.model.enums.CareAssignmentSource.APPOINTMENT, appointment.getId(),
+                        "Bác sĩ xác nhận lịch hẹn (CONFIRMED)");
+            }
         } else if ("RESCHEDULE".equals(action)) {
             if (request.getRescheduledTime() == null) {
                 throw new BadRequestException("Vui lòng cung cấp ngày giờ hẹn mới khi chọn đổi lịch!");
@@ -399,6 +452,9 @@ public class MedicalAppointmentService {
                 throw new BadRequestException("Vui lòng nhập lý do từ chối lịch hẹn để thông báo cho bệnh nhân!");
             }
             appointment.setStatus(AppointmentStatus.CANCELLED);
+            careAssignmentService.closeCareRelationshipBySource(
+                    com.spring.temp.domain.model.enums.CareAssignmentSource.APPOINTMENT, appointment.getId(),
+                    "Bác sĩ từ chối/hủy lịch hẹn: " + request.getDoctorNote().trim());
         }
 
         if (request.getDoctorNote() != null && !request.getDoctorNote().isBlank()) {
