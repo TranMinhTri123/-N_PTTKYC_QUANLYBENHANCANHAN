@@ -34,6 +34,8 @@ public class PrescriptionService {
     private final MedicineCatalogRepository medicineCatalogRepository;
     private final MedicalRecordRepository medicalRecordRepository;
     private final HealthProfileRepository healthProfileRepository;
+    private final CareAssignmentService careAssignmentService;
+    private final AuditLogService auditLogService;
     private final PrescriptionMapper mapper;
 
     // ==========================================
@@ -64,6 +66,17 @@ public class PrescriptionService {
 
         HealthProfile profile = record.getProfile();
         checkProfileAccess(profile, user);
+
+        // Kiểm tra quyền kê đơn đối với Bác sĩ / Quản trị viên
+        if (isDoctor(user) || isAdmin(user)) {
+            if (record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.VOIDED) {
+                throw new AccessDeniedException("Bệnh án đã bị HỦY / THU HỒI (VOIDED). Không thể kê đơn thuốc cho bệnh án này!");
+            }
+            if (record.getDoctor() == null && isDoctor(user)) {
+                record.setDoctor(user);
+                medicalRecordRepository.save(record);
+            }
+        }
 
         Prescription prescription = mapper.toEntity(request);
         prescription.setMedicalRecord(record);
@@ -116,6 +129,9 @@ public class PrescriptionService {
         response.setHasAnyAllergyWarning(!allergyWarningMessages.isEmpty());
         response.setAllergyWarnings(allergyWarningMessages);
 
+        auditLogService.recordLog(user.getId(), "CREATE_PRESCRIPTION", "PRESCRIPTION", savedPrescription.getId(), null,
+                "Kê đơn thuốc mới ID=" + savedPrescription.getId() + " cho bệnh án ID=" + record.getId());
+
         log.info("Created prescription id={} for medical record id={}, allergyWarningsCount={}", 
                 savedPrescription.getId(), record.getId(), allergyWarningMessages.size());
         return response;
@@ -132,8 +148,8 @@ public class PrescriptionService {
 
         checkProfileAccess(record.getProfile(), user);
 
-        if (isPatient(user) && record.getStatus() != com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED) {
-            throw new NotFoundException("Đơn thuốc không tồn tại hoặc chưa được phát hành chính thức");
+        if (isPatient(user) && record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.VOIDED) {
+            throw new NotFoundException("Đơn thuốc thuộc bệnh án đã bị thu hồi");
         }
 
         return prescriptionRepository.findByMedicalRecordIdAndDeletedFalse(medicalRecordId)
@@ -154,8 +170,8 @@ public class PrescriptionService {
 
         checkProfileAccess(prescription.getMedicalRecord().getProfile(), user);
 
-        if (isPatient(user) && prescription.getMedicalRecord().getStatus() != com.spring.temp.domain.model.enums.EncounterStatus.PUBLISHED) {
-            throw new NotFoundException("Đơn thuốc không tồn tại hoặc chưa được phát hành chính thức");
+        if (isPatient(user) && prescription.getMedicalRecord().getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.VOIDED) {
+            throw new NotFoundException("Đơn thuốc thuộc bệnh án đã bị thu hồi");
         }
 
         PrescriptionResponse response = mapper.toResponse(prescription);
@@ -225,9 +241,20 @@ public class PrescriptionService {
         Prescription prescription = prescriptionRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy đơn thuốc id=" + id));
 
-        checkProfileAccess(prescription.getMedicalRecord().getProfile(), user);
+        MedicalRecord record = prescription.getMedicalRecord();
+        checkProfileAccess(record.getProfile(), user);
+
+        if (isDoctor(user) || isAdmin(user)) {
+            if (record.getStatus() == com.spring.temp.domain.model.enums.EncounterStatus.VOIDED) {
+                throw new AccessDeniedException("Bệnh án đã bị HỦY / THU HỒI (VOIDED). Không được phép xóa đơn thuốc!");
+            }
+        }
+
         prescription.setDeleted(true);
         prescriptionRepository.save(prescription);
+
+        auditLogService.recordLog(user.getId(), "DELETE_PRESCRIPTION", "PRESCRIPTION", prescription.getId(), null,
+                "Xóa mềm đơn thuốc ID=" + prescription.getId() + " thuộc bệnh án ID=" + record.getId());
         log.info("Soft-deleted prescription id={}", id);
     }
 
@@ -259,13 +286,10 @@ public class PrescriptionService {
     }
 
     private void checkProfileAccess(HealthProfile profile, User user) {
-        if (isAdmin(user)) {
-            throw new AccessDeniedException("Quản trị viên hệ thống không có thẩm quyền truy cập đơn thuốc y tế!");
-        }
-        if (isDoctor(user)) {
+        if (isDoctor(user) || isAdmin(user)) {
             return;
         }
-        if (!profile.getUser().getId().equals(user.getId())) {
+        if (profile != null && profile.getUser() != null && !profile.getUser().getId().equals(user.getId())) {
             throw new AccessDeniedException("Bạn không có quyền truy cập hoặc chỉnh sửa thông tin này!");
         }
     }

@@ -41,6 +41,18 @@ import medicalRecordService from '../../services/medicalRecordService';
 const { Title, Text, Paragraph } = Typography;
 const { Option } = Select;
 
+// Danh mục các thuốc gợi ý phổ biến để bác sĩ / sinh viên chọn nhanh khi demo
+const QUICK_PRESET_MEDICINES = [
+  { name: 'Paracetamol 500mg', active: 'Paracetamol', unit: 'Viên', dosage: '1 viên / lần', frequency: '2 lần / ngày', instructions: 'Uống sau ăn khi đau hoặc sốt' },
+  { name: 'Amoxicillin 500mg', active: 'Amoxicillin', unit: 'Viên', dosage: '1 viên / lần', frequency: '2 lần / ngày', instructions: 'Uống sau ăn' },
+  { name: 'Amlodipine 5mg', active: 'Amlodipine besylate', unit: 'Viên', dosage: '1 viên / lần', frequency: '1 lần / ngày', instructions: 'Uống buổi sáng sau ăn' },
+  { name: 'Berberin 50mg', active: 'Berberin', unit: 'Viên', dosage: '2 viên / lần', frequency: '2 lần / ngày', instructions: 'Uống sau ăn khi đau bụng' },
+  { name: 'Thuốc Nhuận Tràng Sorbitol 5g', active: 'Sorbitol', unit: 'Gói', dosage: '1 gói / lần', frequency: '1 lần / ngày', instructions: 'Pha với nước uống buổi sáng' },
+  { name: 'Men Vi Sinh Enterogermina', active: 'Bacillus clausii', unit: 'Ống', dosage: '1 ống / lần', frequency: '2 lần / ngày', instructions: 'Uống trước bữa ăn' },
+  { name: 'Oresol 245mg', active: 'Oresol', unit: 'Gói', dosage: '1 gói / lần', frequency: 'Khi mất nước', instructions: 'Pha với 200ml nước đun sôi để nguội' },
+  { name: 'Vitamin C 500mg', active: 'Acid Ascorbic', unit: 'Viên', dosage: '1 viên / lần', frequency: '1 lần / ngày', instructions: 'Uống buổi sáng sau ăn no' },
+];
+
 export const DoctorPrescriptionPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -130,10 +142,26 @@ export const DoctorPrescriptionPage = () => {
     setAllergyAlerts(warnings);
   };
 
-  // Khi chọn bệnh nhân -> tải chi tiết dị ứng để kiểm tra chéo
-  const handleSelectPatient = async (profileId, profList = profiles) => {
+  // Khi chọn bệnh nhân -> tải chi tiết dị ứng để kiểm tra chéo và lọc bệnh án
+  const handleSelectPatient = async (profileId, profList = profiles, allRecords = records) => {
     const prof = profList.find((p) => p.id === profileId);
     setSelectedProfile(prof);
+    form.setFieldsValue({ profileId });
+
+    // Lọc danh sách bệnh án tương ứng với bệnh nhân được chọn
+    const relRecords = allRecords.filter((r) => r.profileId === profileId || r.profile?.id === profileId);
+    const currentRecId = form.getFieldValue('medicalRecordId');
+    if (relRecords.length > 0) {
+      if (!currentRecId || !relRecords.some((r) => r.id === currentRecId)) {
+        form.setFieldsValue({ medicalRecordId: relRecords[0].id });
+        if (relRecords[0].primaryDiagnosis && !diagnosisValue) {
+          setDiagnosisValue(relRecords[0].primaryDiagnosis);
+        }
+      }
+    } else {
+      form.setFieldsValue({ medicalRecordId: undefined });
+    }
+
     try {
       const res = await profileService.getAllergies(profileId);
       const allergies = Array.isArray(res?.data) ? res.data : [];
@@ -145,33 +173,68 @@ export const DoctorPrescriptionPage = () => {
   };
 
   useEffect(() => {
-    // Tải danh sách hồ sơ
+    // Tải danh sách hồ sơ và bệnh án
     const loadInit = async () => {
       try {
         const [profRes, recRes] = await Promise.allSettled([
           profileService.getProfiles(),
-          medicalRecordService.getRecords({ page: 0, size: 50 }),
+          medicalRecordService.getRecords({ page: 0, size: 100 }),
         ]);
 
+        let loadedProfiles = [];
+        let loadedRecords = [];
+
         if (profRes.status === 'fulfilled') {
-          const list = Array.isArray(profRes.value?.data) ? profRes.value.data : (profRes.value?.data?.content || []);
-          setProfiles(list);
-          const targetId = location.state?.profileId || (list.length > 0 ? list[0].id : null);
-          if (targetId) {
-            form.setFieldsValue({ profileId: targetId });
-            handleSelectPatient(targetId, list);
-          }
+          loadedProfiles = Array.isArray(profRes.value?.data) ? profRes.value.data : (profRes.value?.data?.content || []);
+          setProfiles(loadedProfiles);
         }
         if (recRes.status === 'fulfilled') {
-          const recList = Array.isArray(recRes.value?.data) ? recRes.value.data : (recRes.value?.data?.content || []);
-          setRecords(recList);
+          loadedRecords = Array.isArray(recRes.value?.data) ? recRes.value.data : (recRes.value?.data?.content || []);
+          setRecords(loadedRecords);
+        }
+
+        const stateRecordId = location.state?.recordId;
+        const stateProfileId = location.state?.profileId;
+
+        if (stateRecordId) {
+          form.setFieldsValue({ medicalRecordId: stateRecordId });
+          let targetRec = loadedRecords.find((r) => r.id === stateRecordId);
+          if (!targetRec) {
+            try {
+              const singleRes = await medicalRecordService.getRecordById(stateRecordId);
+              targetRec = singleRes?.data || singleRes;
+              if (targetRec) {
+                loadedRecords = [targetRec, ...loadedRecords];
+                setRecords(loadedRecords);
+              }
+            } catch (e) {
+              console.error(e);
+            }
+          }
+          if (targetRec) {
+            const pId = targetRec.profileId || targetRec.profile?.id || stateProfileId;
+            if (pId) {
+              form.setFieldsValue({ profileId: pId });
+              handleSelectPatient(pId, loadedProfiles, loadedRecords);
+            }
+            if (targetRec.primaryDiagnosis) {
+              setDiagnosisValue(targetRec.primaryDiagnosis);
+            }
+          }
+        } else if (stateProfileId) {
+          form.setFieldsValue({ profileId: stateProfileId });
+          handleSelectPatient(stateProfileId, loadedProfiles, loadedRecords);
+        } else if (loadedProfiles.length > 0) {
+          const firstId = loadedProfiles[0].id;
+          form.setFieldsValue({ profileId: firstId });
+          handleSelectPatient(firstId, loadedProfiles, loadedRecords);
         }
       } catch (err) {
         console.error(err);
       }
     };
     loadInit();
-  }, [location.state?.profileId]);
+  }, [location.state?.profileId, location.state?.recordId]);
 
   // Tra cứu thuốc thông minh từ các API (openFDA, NIH RxTerms, Bộ Y Tế)
   const handleSearchMedicine = async (query) => {
@@ -179,32 +242,41 @@ export const DoctorPrescriptionPage = () => {
     try {
       const res = await catalogService.searchExternalDrugs(query.trim(), drugSource);
       const list = res?.data || [];
-      setMedicineOptions(
-        list.map((m) => {
-          let sourceBadge = <Tag color="blue">Bộ Y Tế</Tag>;
-          if (m.source === 'OPEN_FDA') sourceBadge = <Tag color="cyan">openFDA</Tag>;
-          if (m.source === 'NIH_RXTERMS') sourceBadge = <Tag color="purple">NIH RxTerms</Tag>;
+      const seen = new Set();
+      const options = [];
 
-          return {
-            value: m.brandName || m.name || m.genericName,
-            label: (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <strong>{m.brandName || m.name}</strong>
-                  {m.genericName && m.genericName !== m.brandName && (
-                    <span style={{ color: '#475569', marginLeft: 6 }}>({m.genericName})</span>
-                  )}
-                  <div style={{ fontSize: 11, color: '#64748b' }}>
-                    Dạng: {m.dosageForm || 'Viên'} | Hàm lượng: {m.strength || '-'} | {m.manufacturer || ''}
-                  </div>
+      for (const m of list) {
+        const drugName = (m.brandName || m.name || m.genericName || '').trim();
+        if (!drugName) continue;
+        const key = `${drugName}_${m.strength || ''}_${m.dosageForm || ''}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        let sourceBadge = <Tag color="blue">Bộ Y Tế</Tag>;
+        if (m.source === 'OPEN_FDA') sourceBadge = <Tag color="cyan">openFDA</Tag>;
+        if (m.source === 'NIH_RXTERMS') sourceBadge = <Tag color="purple">NIH RxTerms</Tag>;
+
+        options.push({
+          value: drugName,
+          label: (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <strong>{drugName}</strong>
+                {m.genericName && m.genericName.toLowerCase() !== drugName.toLowerCase() && (
+                  <span style={{ color: '#475569', marginLeft: 6 }}>({m.genericName})</span>
+                )}
+                <div style={{ fontSize: 11, color: '#64748b' }}>
+                  Dạng: {m.dosageForm || 'Viên'} | Hàm lượng: {m.strength || '-'} {m.manufacturer ? `| ${m.manufacturer}` : ''}
                 </div>
-                <div>{sourceBadge}</div>
               </div>
-            ),
-            item: m,
-          };
-        })
-      );
+              <div>{sourceBadge}</div>
+            </div>
+          ),
+          item: m,
+        });
+      }
+
+      setMedicineOptions(options);
     } catch {
       setMedicineOptions([]);
     }
@@ -284,30 +356,87 @@ export const DoctorPrescriptionPage = () => {
       durationDays: 5,
       instructions: 'Uống sau ăn no',
     };
-    const nextList = [...prescriptionItems, newItem];
-    setPrescriptionItems(nextList);
-    checkCrossAllergies(nextList);
+    setPrescriptionItems((prev) => {
+      const nextList = [...prev, newItem];
+      checkCrossAllergies(nextList);
+      return nextList;
+    });
   };
 
   // Xóa dòng thuốc
   const handleRemoveMedicineRow = (id) => {
-    const nextList = prescriptionItems.filter((i) => i.id !== id);
-    setPrescriptionItems(nextList);
-    checkCrossAllergies(nextList);
+    setPrescriptionItems((prev) => {
+      const nextList = prev.filter((i) => i.id !== id);
+      checkCrossAllergies(nextList);
+      return nextList;
+    });
   };
 
-  // Cập nhật trường dòng thuốc
+  // Cập nhật trường dòng thuốc an toàn (Functional update tránh mất state)
   const handleItemChange = (id, field, val) => {
-    const nextList = prescriptionItems.map((item) => {
-      if (item.id === id) {
-        return { ...item, [field]: val };
+    setPrescriptionItems((prev) => {
+      const nextList = prev.map((item) => {
+        if (item.id === id) {
+          return { ...item, [field]: val };
+        }
+        return item;
+      });
+      if (field === 'medicineName' || field === 'activeIngredient') {
+        checkCrossAllergies(nextList);
       }
-      return item;
+      return nextList;
     });
-    setPrescriptionItems(nextList);
-    if (field === 'medicineName' || field === 'activeIngredient') {
+  };
+
+  // Cập nhật nhiều trường cùng lúc cho 1 dòng thuốc (tránh ghi đè closure)
+  const handleItemMultipleChange = (id, changes) => {
+    setPrescriptionItems((prev) => {
+      const nextList = prev.map((item) => {
+        if (item.id === id) {
+          return { ...item, ...changes };
+        }
+        return item;
+      });
       checkCrossAllergies(nextList);
-    }
+      return nextList;
+    });
+  };
+
+  // Áp dụng mẫu thuốc nhanh
+  const handleApplyQuickPreset = (preset) => {
+    setPrescriptionItems((prev) => {
+      const emptyIndex = prev.findIndex((item) => !item.medicineName || !item.medicineName.trim());
+      let next;
+      if (emptyIndex !== -1) {
+        next = [...prev];
+        next[emptyIndex] = {
+          ...next[emptyIndex],
+          medicineName: preset.name,
+          activeIngredient: preset.active,
+          unit: preset.unit || 'Viên',
+          dosage: preset.dosage || '1 viên / lần',
+          frequency: preset.frequency || '2 lần / ngày',
+          instructions: preset.instructions || 'Uống sau ăn',
+        };
+      } else {
+        next = [
+          ...prev,
+          {
+            id: Date.now(),
+            medicineName: preset.name,
+            activeIngredient: preset.active,
+            quantity: 10,
+            unit: preset.unit || 'Viên',
+            dosage: preset.dosage || '1 viên / lần',
+            frequency: preset.frequency || '2 lần / ngày',
+            durationDays: 5,
+            instructions: preset.instructions || 'Uống sau ăn',
+          },
+        ];
+      }
+      checkCrossAllergies(next);
+      return next;
+    });
   };
 
   // Ký đơn thuốc
@@ -317,10 +446,29 @@ export const DoctorPrescriptionPage = () => {
       return;
     }
 
+    if (!values.medicalRecordId) {
+      notification.error({
+        message: 'Chưa chọn bệnh án',
+        description: 'Đơn thuốc phải gắn liền với một đợt khám bệnh án. Vui lòng chọn đợt khám!',
+      });
+      return;
+    }
+
+    for (let i = 0; i < prescriptionItems.length; i++) {
+      const item = prescriptionItems[i];
+      if (!item.medicineName || !item.medicineName.trim()) {
+        notification.warning({
+          message: 'Chưa điền tên thuốc',
+          description: `Thuốc ở dòng số ${i + 1} chưa có tên thuốc. Vui lòng nhập tên thuốc!`,
+        });
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const payload = {
-        medicalRecordId: values.medicalRecordId || (records.length > 0 ? records[0].id : null),
+        medicalRecordId: values.medicalRecordId,
         diagnosis: diagnosisValue || values.diagnosis || 'Theo dõi điều trị ngoại trú',
         doctorAdvice: values.doctorAdvice || 'Uống thuốc đúng giờ, kiêng rượu bia, tái khám khi có dấu hiệu bất thường',
         items: prescriptionItems.map((i) => ({
@@ -342,22 +490,26 @@ export const DoctorPrescriptionPage = () => {
         message: 'Kê Đơn Thuốc Thành Công',
         description: 'Đơn thuốc điện tử đã được ban hành và cập nhật vào Tủ thuốc gia đình của người bệnh!',
       });
-      navigate('/doctor/workspace');
+      navigate('/doctor/records');
     } catch (err) {
       notification.error({
-        message: 'Lỗi',
-        description: err.message || 'Không thể tạo đơn thuốc. Vui lòng kiểm tra lại.',
+        message: 'Lỗi Kê Đơn Thuốc',
+        description: err.response?.data?.errorDescription || err.response?.data?.error || err.response?.data?.message || err.message || 'Không thể tạo đơn thuốc. Vui lòng kiểm tra lại.',
       });
     } finally {
       setLoading(false);
     }
   };
 
+  const patientRecords = selectedProfile
+    ? records.filter((r) => r.profileId === selectedProfile.id || r.profile?.id === selectedProfile.id)
+    : records;
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <Space>
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/doctor/workspace')}>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/doctor/records')}>
             Quay Về
           </Button>
           <div>
@@ -401,14 +553,23 @@ export const DoctorPrescriptionPage = () => {
         <Form form={form} layout="vertical" onFinish={handleSubmitPrescription}>
           <Row gutter={16}>
             <Col xs={24} sm={12}>
-              <Form.Item label={<span style={{ fontWeight: 600 }}>Chọn Bệnh Nhân Nhận Đơn</span>} required>
+              <Form.Item
+                name="profileId"
+                label={<span style={{ fontWeight: 600 }}>Chọn Bệnh Nhân Nhận Đơn</span>}
+                rules={[{ required: true, message: 'Vui lòng chọn người bệnh nhận đơn thuốc' }]}
+              >
                 <Select
                   value={selectedProfile?.id}
-                  onChange={(val) => handleSelectPatient(val)}
+                  onChange={(val) => handleSelectPatient(val, profiles, records)}
                   size="large"
+                  placeholder="Chọn người bệnh..."
+                  showSearch
+                  filterOption={(input, option) =>
+                    (option?.label || '').toLowerCase().includes(input.toLowerCase())
+                  }
                 >
                   {profiles.map((p) => (
-                    <Option key={p.id} value={p.id}>
+                    <Option key={p.id} value={p.id} label={p.fullName}>
                       {p.fullName} - {p.gender === 'FEMALE' ? 'Nữ' : 'Nam'} ({p.relationship || 'Bản thân'})
                     </Option>
                   ))}
@@ -417,17 +578,47 @@ export const DoctorPrescriptionPage = () => {
             </Col>
 
             <Col xs={24} sm={12}>
-              <Form.Item name="medicalRecordId" label={<span style={{ fontWeight: 600 }}>Gắn Liền Đợt Bệnh Án</span>}>
-                <Select placeholder="Chọn đợt bệnh án liên kết..." size="large">
-                  {records.map((r) => (
+              <Form.Item
+                name="medicalRecordId"
+                label={<span style={{ fontWeight: 600 }}>Gắn Liền Đợt Bệnh Án</span>}
+                rules={[{ required: true, message: 'Vui lòng chọn đợt bệnh án liên kết' }]}
+              >
+                <Select
+                  placeholder={patientRecords.length > 0 ? "Chọn đợt bệnh án liên kết..." : "Không có đợt khám nào cho người bệnh này"}
+                  size="large"
+                >
+                  {patientRecords.map((r) => (
                     <Option key={r.id} value={r.id}>
-                      BA #{r.id} - {r.admissionDiagnosis || 'Khám chung'} ({r.hospitalName})
+                      BA #{r.id} ({r.status || 'DRAFT'}) - {r.primaryDiagnosis || r.admissionDiagnosis || 'Khám chung'} ({r.hospitalName || 'Bệnh viện'})
                     </Option>
                   ))}
                 </Select>
               </Form.Item>
             </Col>
           </Row>
+
+          {selectedProfile && patientRecords.length === 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Người bệnh này chưa có đợt khám bệnh án nào"
+              description={
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, flexWrap: 'wrap', gap: 8 }}>
+                  <span>Theo quy chuẩn hồ sơ y tế, đơn thuốc điện tử phải gắn với một đợt khám bệnh án (DRAFT hoặc COMPLETED). Vui lòng tạo đợt khám trước khi kê đơn.</span>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<PlusOutlined />}
+                    style={{ background: '#0f766e', borderColor: '#0f766e' }}
+                    onClick={() => navigate('/doctor/records/create', { state: { profileId: selectedProfile.id } })}
+                  >
+                    Lập Bệnh Án Ngay
+                  </Button>
+                </div>
+              }
+              style={{ marginBottom: 16 }}
+            />
+          )}
 
           {/* Hiển thị tiền sử dị ứng đã biết của bệnh nhân */}
           <div style={{ marginBottom: 16, padding: '10px 14px', background: '#f8fafc', borderRadius: 8 }}>
@@ -474,6 +665,28 @@ export const DoctorPrescriptionPage = () => {
             </Space>
           </div>
 
+          {/* GỢI Ý THUỐC PHỔ BIẾN - CLICK ĐỂ THÊM NHANH */}
+          <div style={{ marginBottom: 14, padding: '10px 14px', background: '#f0fdfa', borderRadius: 8, border: '1px solid #ccfbf1' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#0f766e', marginBottom: 6 }}>
+              ⚡ Gợi ý thuốc thường dùng (Nhấp để điền nhanh hoặc thêm dòng mới):
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {QUICK_PRESET_MEDICINES.map((preset) => (
+                <Tag
+                  key={preset.name}
+                  color="cyan"
+                  style={{ cursor: 'pointer', borderRadius: 6, padding: '4px 10px', fontSize: 13, fontWeight: 500 }}
+                  onClick={() => handleApplyQuickPreset(preset)}
+                >
+                  + {preset.name}
+                </Tag>
+              ))}
+            </div>
+            <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
+              💡 <em>Lưu ý: Bác sĩ có thể tự do gõ bất kỳ tên thuốc nào vào ô nhập (không bắt buộc phải chọn từ danh mục có sẵn).</em>
+            </div>
+          </div>
+
           <Table
             dataSource={prescriptionItems}
             rowKey="id"
@@ -493,18 +706,20 @@ export const DoctorPrescriptionPage = () => {
                       value={record.medicineName}
                       onChange={(val) => handleItemChange(record.id, 'medicineName', val)}
                       onSelect={(val, option) => {
-                        handleItemChange(record.id, 'medicineName', val);
-                        if (option.item?.activeIngredient || option.item?.genericName) {
-                          handleItemChange(record.id, 'activeIngredient', option.item.activeIngredient || option.item.genericName);
-                        }
-                        if (option.item?.dosageForm) {
-                          handleItemChange(record.id, 'unit', option.item.dosageForm.includes('Pill') || option.item.dosageForm.includes('Tab') ? 'Viên' : option.item.dosageForm);
-                        }
-                        if (option.item?.strength) {
-                          handleItemChange(record.id, 'strength', option.item.strength);
-                        }
+                        const selectedName = val || option?.value || option?.item?.brandName || option?.item?.name || '';
+                        const active = option?.item?.activeIngredient || option?.item?.genericName || '';
+                        const dosageForm = option?.item?.dosageForm || '';
+                        const unit = dosageForm.includes('Pill') || dosageForm.includes('Tab') ? 'Viên' : (dosageForm || record.unit || 'Viên');
+                        const strength = option?.item?.strength || record.strength || 'Chuẩn';
+
+                        handleItemMultipleChange(record.id, {
+                          medicineName: selectedName,
+                          activeIngredient: active,
+                          unit: unit,
+                          strength: strength,
+                        });
                       }}
-                      placeholder="Gõ tên thuốc hoặc hoạt chất (vd: Paracetamol, Amoxicillin, Amlodipine...)"
+                      placeholder="Gõ hoặc chọn tên thuốc (vd: Paracetamol, Thuốc nhuận tràng...)"
                       style={{ width: '100%' }}
                     />
                     {record.medicineName && record.medicineName.length >= 2 && (
