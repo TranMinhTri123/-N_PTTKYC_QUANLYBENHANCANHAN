@@ -39,7 +39,6 @@ import DoctorRecordsPage from '../pages/doctor/DoctorRecordsPage';
 import DoctorRecordCreatePage from '../pages/doctor/DoctorRecordCreatePage';
 import DoctorPrescriptionPage from '../pages/doctor/DoctorPrescriptionPage';
 import DoctorClinicalPage from '../pages/doctor/DoctorClinicalPage';
-import DoctorClinicalReviewPage from '../pages/doctor/DoctorClinicalReviewPage';
 import DoctorPatientsPage from '../pages/doctor/DoctorPatientsPage';
 import DoctorNotesPage from '../pages/doctor/DoctorNotesPage';
 import DoctorAppointmentsPage from '../pages/doctor/DoctorAppointmentsPage';
@@ -53,7 +52,6 @@ import PatientRecordDetailPage from '../pages/patient/PatientRecordDetailPage';
 import PatientPrescriptionsPage from '../pages/patient/PatientPrescriptionsPage';
 import PatientAppointmentsPage from '../pages/patient/PatientAppointmentsPage';
 import PatientClinicalPage from '../pages/patient/PatientClinicalPage';
-import PatientLinkPage from '../pages/patient/PatientLinkPage';
 import PatientProfilesPage from '../pages/patient/PatientProfilesPage';
 import PatientAuditLogPage from '../pages/patient/PatientAuditLogPage';
 

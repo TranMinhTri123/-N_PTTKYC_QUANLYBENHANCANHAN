@@ -1,5 +1,5 @@
 $connStr = "Server=localhost;Database=HETHONGQUANLYBENHANCANHAN;User Id=sa;Password=20062006Tri;TrustServerCertificate=True;"
-$outDir = Join-Path $PSScriptRoot "json_data"
+$outDir = Join-Path $PSScriptRoot "..\backup\json_data"
 if (!(Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
 
 $conn = New-Object System.Data.SqlClient.SqlConnection($connStr)

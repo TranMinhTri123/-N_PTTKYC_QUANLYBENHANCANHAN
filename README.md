@@ -7,8 +7,39 @@ Hệ thống quản lý bệnh án cá nhân điện tử toàn diện theo tiê
 ## 🏗️ Kiến Trúc Hệ Thống
 
 Dự án gồm 2 phần độc lập:
-1. **Backend**: Spring Boot 3.2.5 (Java 21), Spring Security 6, JWT Authentication, Spring Data JPA, Hibernate, MS SQL Server.
-2. **Frontend**: React 19, Vite, Ant Design (Antd), Recharts, Axios, React Router v7.
+1. **Backend**: Spring Boot 3.2.5 (Java 17), Spring Security 6, JWT Authentication, Spring Data JPA, Hibernate, OpenPDF, MS SQL Server.
+2. **Frontend**: React 19, Vite, Ant Design v6, Recharts v3, Axios, React Router v7.
+
+---
+
+## 📁 Cấu Trúc Dự Án
+
+```text
+QuanLyBenhAnCaNhan/
+├── backend/
+│   ├── database/
+│   │   ├── seed_data.sql          # Script khởi tạo dữ liệu mẫu
+│   │   ├── scripts/               # Script PowerShell dọn dẹp / sao lưu CSDL
+│   │   └── backup/json_data/      # Dữ liệu sao lưu JSON các bảng
+│   ├── src/main/java/             # Mã nguồn Spring Boot (auth, config, domain, handler...)
+│   ├── src/main/resources/        # Cấu hình ứng dụng, fonts PDF, email templates
+│   ├── src/test/                  # Kiểm thử tự động
+│   └── build.gradle
+└── frontend/
+    ├── public/images/             # Ảnh giao diện trang chủ & đội ngũ bác sĩ
+    ├── src/
+    │   ├── components/            # Component dùng chung (VitalsCard, StatusTag...)
+    │   ├── constants/             # Hằng số & danh mục chuẩn
+    │   ├── context/               # AuthContext quản lý phiên đăng nhập & RBAC
+    │   ├── layouts/               # Layout 3 phân hệ (Patient, Doctor, Admin, Auth, Account)
+    │   ├── pages/                 # Trang giao diện theo từng phân hệ
+    │   ├── routes/                # Định tuyến & bảo vệ quyền truy cập
+    │   ├── services/              # Tầng gọi RESTful API (Axios)
+    │   ├── theme/                 # Cấu hình giao diện Ant Design
+    │   └── utils/                 # Hàm tiện ích (format, PII masking...)
+    ├── package.json
+    └── vite.config.js
+```
 
 ---
 
@@ -19,7 +50,7 @@ Dự án gồm 2 phần độc lập:
 - Cổng kết nối mặc định: `1433`
 - Tên Database: `HETHONGQUANLYBENHANCANHAN`
 - Tài khoản: `sa` / Mật khẩu cấu hình tại `backend/src/main/resources/application-dev.properties`
-- Chạy file `seed_data.sql` nếu cần nạp dữ liệu mẫu ban đầu.
+- Chạy file `backend/database/seed_data.sql` nếu cần nạp dữ liệu mẫu ban đầu.
 
 ### 2. Khởi chạy Backend (Spring Boot)
 ```bash

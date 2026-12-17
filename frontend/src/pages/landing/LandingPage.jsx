@@ -201,7 +201,7 @@ export const LandingPage = () => {
             }}
           >
             <img
-              src="/hero_doctors.jpg"
+              src="/images/hero_doctors.jpg"
               alt="Đội ngũ bác sĩ và nền tảng hồ sơ sức khỏe điện tử PHR"
               style={{ width: '100%', height: 'auto', display: 'block', objectFit: 'cover' }}
             />
@@ -309,7 +309,7 @@ export const LandingPage = () => {
                   <div style={{ height: 280, overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
                     <img
                       alt="BS. CK1 Trần Văn Bình"
-                      src="/doctor_tran_van_binh.jpg"
+                      src="/images/doctor_tran_van_binh.jpg"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
                     />
                   </div>
@@ -338,7 +338,7 @@ export const LandingPage = () => {
                   <div style={{ height: 280, overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
                     <img
                       alt="ThS. BS Nguyễn Thị Lan"
-                      src="/doctor_nguyen_thi_lan.jpg"
+                      src="/images/doctor_nguyen_thi_lan.jpg"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
                     />
                   </div>
@@ -367,7 +367,7 @@ export const LandingPage = () => {
                   <div style={{ height: 280, overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
                     <img
                       alt="BSCK2 Trần Văn Minh"
-                      src="/doctor_hoang_minh_tuan.jpg"
+                      src="/images/doctor_hoang_minh_tuan.jpg"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
                     />
                   </div>
@@ -396,7 +396,7 @@ export const LandingPage = () => {
                   <div style={{ height: 280, overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
                     <img
                       alt="TS. BS Đặng Thu Trang"
-                      src="/doctor_dang_thu_trang.jpg"
+                      src="/images/doctor_dang_thu_trang.jpg"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
                     />
                   </div>
@@ -425,7 +425,7 @@ export const LandingPage = () => {
                   <div style={{ height: 280, overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
                     <img
                       alt="BS. CK2 Phạm Quốc Hưng"
-                      src="/doctor_pham_quoc_hung.jpg"
+                      src="/images/doctor_pham_quoc_hung.jpg"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
                     />
                   </div>
@@ -454,7 +454,7 @@ export const LandingPage = () => {
                   <div style={{ height: 280, overflow: 'hidden', backgroundColor: '#e0f2fe' }}>
                     <img
                       alt="PGS. TS. BS Lê Hoài Nam & Cộng Sự"
-                      src="/hero_doctors.jpg"
+                      src="/images/hero_doctors.jpg"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.3s' }}
                     />
                   </div>
