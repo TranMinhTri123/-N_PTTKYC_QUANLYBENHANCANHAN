@@ -33,8 +33,10 @@ public class ClinicalInvestigationService {
     private final ImagingResultRepository imagingResultRepository;
     private final MedicalAttachmentRepository medicalAttachmentRepository;
     private final MedicalRecordRepository medicalRecordRepository;
+    private final HealthProfileRepository healthProfileRepository;
     private final ClinicalInvestigationMapper mapper;
     private final AuditLogService auditLogService;
+    private final CareAssignmentService careAssignmentService;
 
     // Quản lý Signed Access Ticket có thời hạn 15 phút
     public static class FileTicketInfo {
@@ -56,14 +58,26 @@ public class ClinicalInvestigationService {
 
         checkProfileAccess(record.getProfile(), user);
 
+        if (isDoctor(user)) {
+            boolean isOwner = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean hasActiveCare = record.getPatient() == null || careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_INVESTIGATION);
+            if (!isOwner && !hasActiveCare) {
+                throw new AccessDeniedException("Chỉ bác sĩ sở hữu đợt khám hoặc có quan hệ điều trị ACTIVE mới được chỉ định xét nghiệm!");
+            }
+        }
+
         LabTestResult labTest = mapper.toLabTestEntity(request);
         labTest.setMedicalRecord(record);
 
         LabTestResult saved = labTestResultRepository.save(labTest);
+        auditLogService.recordLog(user.getId(), "CREATE_LAB_TEST", "LAB_TEST", saved.getId(), null,
+                "Thêm kết quả xét nghiệm " + saved.getTestName() + " cho bệnh án ID=" + record.getId());
         log.info("Added lab test id={}, name='{}' for record id={}", saved.getId(), saved.getTestName(), record.getId());
         return mapper.toLabTestResponse(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<LabTestResultResponse> getLabTestsByMedicalRecord(Long medicalRecordId, Principal connectedUser) {
         User user = getAuthenticatedUser(connectedUser);
         MedicalRecord record = medicalRecordRepository.findByIdAndDeletedFalse(medicalRecordId)
@@ -71,8 +85,17 @@ public class ClinicalInvestigationService {
 
         checkProfileAccess(record.getProfile(), user);
 
-        if (isPatient(user) && record.getStatus() != EncounterStatus.PUBLISHED) {
-            throw new NotFoundException("Kết quả xét nghiệm không tồn tại hoặc chưa được phát hành chính thức");
+        if (isDoctor(user)) {
+            boolean isOwner = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean hasActiveCare = record.getPatient() == null || careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_INVESTIGATION);
+            if (!isOwner && !hasActiveCare) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này để xem xét nghiệm!");
+            }
+        }
+
+        if (isPatient(user) && record.getStatus() == EncounterStatus.VOIDED) {
+            throw new NotFoundException("Bệnh án đã bị thu hồi");
         }
 
         return labTestResultRepository.findByMedicalRecordId(medicalRecordId)
@@ -89,6 +112,8 @@ public class ClinicalInvestigationService {
 
         checkProfileAccess(labTest.getMedicalRecord().getProfile(), user);
         labTestResultRepository.delete(labTest);
+        auditLogService.recordLog(user.getId(), "DELETE_LAB_TEST", "LAB_TEST", id, null,
+                "Xóa kết quả xét nghiệm " + labTest.getTestName() + " (ID=" + id + ")");
         log.info("Deleted lab test id={}", id);
     }
 
@@ -104,15 +129,27 @@ public class ClinicalInvestigationService {
 
         checkProfileAccess(record.getProfile(), user);
 
+        if (isDoctor(user)) {
+            boolean isOwner = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean hasActiveCare = record.getPatient() == null || careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_INVESTIGATION);
+            if (!isOwner && !hasActiveCare) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này để xem xét nghiệm!");
+            }
+        }
+
         ImagingResult imaging = mapper.toImagingEntity(request);
         imaging.setMedicalRecord(record);
 
         ImagingResult saved = imagingResultRepository.save(imaging);
+        auditLogService.recordLog(user.getId(), "CREATE_IMAGING", "IMAGING", saved.getId(), null,
+                "Thêm kết quả CĐHA " + saved.getImagingModality() + " (" + saved.getAnatomicalRegion() + ") cho bệnh án ID=" + record.getId());
         log.info("Added imaging result id={}, modality='{}' for record id={}", 
                 saved.getId(), saved.getImagingModality(), record.getId());
         return mapper.toImagingResponse(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<ImagingResultResponse> getImagingResultsByMedicalRecord(Long medicalRecordId, Principal connectedUser) {
         User user = getAuthenticatedUser(connectedUser);
         MedicalRecord record = medicalRecordRepository.findByIdAndDeletedFalse(medicalRecordId)
@@ -120,8 +157,17 @@ public class ClinicalInvestigationService {
 
         checkProfileAccess(record.getProfile(), user);
 
-        if (isPatient(user) && record.getStatus() != EncounterStatus.PUBLISHED) {
-            throw new NotFoundException("Kết quả chẩn đoán hình ảnh không tồn tại hoặc chưa được phát hành chính thức");
+        if (isDoctor(user)) {
+            boolean isOwner = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean hasActiveCare = record.getPatient() == null || careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_INVESTIGATION);
+            if (!isOwner && !hasActiveCare) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này để xem xét nghiệm!");
+            }
+        }
+
+        if (isPatient(user) && record.getStatus() == EncounterStatus.VOIDED) {
+            throw new NotFoundException("Bệnh án đã bị thu hồi");
         }
 
         return imagingResultRepository.findByMedicalRecordId(medicalRecordId)
@@ -138,6 +184,8 @@ public class ClinicalInvestigationService {
 
         checkProfileAccess(imaging.getMedicalRecord().getProfile(), user);
         imagingResultRepository.delete(imaging);
+        auditLogService.recordLog(user.getId(), "DELETE_IMAGING", "IMAGING", id, null,
+                "Xóa kết quả CĐHA " + imaging.getImagingModality() + " (ID=" + id + ")");
         log.info("Deleted imaging result id={}", id);
     }
 
@@ -152,6 +200,15 @@ public class ClinicalInvestigationService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy bệnh án id=" + request.getMedicalRecordId()));
 
         checkProfileAccess(record.getProfile(), user);
+
+        if (isDoctor(user)) {
+            boolean isOwner = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean hasActiveCare = record.getPatient() == null || careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_INVESTIGATION);
+            if (!isOwner && !hasActiveCare) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này để xem xét nghiệm!");
+            }
+        }
 
         // Kiểm tra loại file an toàn y tế
         String fileType = request.getFileType() != null ? request.getFileType().toLowerCase() : "";
@@ -175,12 +232,22 @@ public class ClinicalInvestigationService {
         return mapper.toAttachmentResponse(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<MedicalAttachmentResponse> getAttachmentsByMedicalRecord(Long medicalRecordId, Principal connectedUser) {
         User user = getAuthenticatedUser(connectedUser);
         MedicalRecord record = medicalRecordRepository.findByIdAndDeletedFalse(medicalRecordId)
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy bệnh án id=" + medicalRecordId));
 
         checkProfileAccess(record.getProfile(), user);
+
+        if (isDoctor(user)) {
+            boolean isOwner = record.getDoctor() != null && record.getDoctor().getId().equals(user.getId());
+            boolean hasActiveCare = record.getPatient() == null || careAssignmentService.canAccessPatient(
+                    user.getId(), record.getPatient().getId(), com.spring.temp.domain.model.enums.AccessType.CREATE_INVESTIGATION);
+            if (!isOwner && !hasActiveCare) {
+                throw new AccessDeniedException("Bác sĩ không có quan hệ điều trị ACTIVE với bệnh nhân này để xem xét nghiệm!");
+            }
+        }
 
         if (isPatient(user) && record.getStatus() != EncounterStatus.PUBLISHED) {
             throw new NotFoundException("Tệp cận lâm sàng không tồn tại hoặc chưa được phát hành chính thức");
@@ -205,6 +272,7 @@ public class ClinicalInvestigationService {
     }
 
     // Sinh Signed Ticket có thời hạn 15 phút
+    @Transactional(readOnly = true)
     public String generateAttachmentTicket(Long attachmentId, Principal connectedUser) {
         User user = getAuthenticatedUser(connectedUser);
         MedicalAttachment attachment = medicalAttachmentRepository.findByIdAndDeletedFalse(attachmentId)
@@ -253,9 +321,20 @@ public class ClinicalInvestigationService {
         if (isDoctor(user)) {
             return;
         }
-        if (!profile.getUser().getId().equals(user.getId())) {
-            throw new AccessDeniedException("Bạn không có quyền truy cập hoặc chỉnh sửa thông tin này!");
+        if (profile != null) {
+            try {
+                if (profile.getUser() != null && profile.getUser().getId().equals(user.getId())) {
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+            List<Long> ownedProfileIds = healthProfileRepository.findByUserIdAndDeletedFalse(user.getId())
+                    .stream().map(HealthProfile::getId).collect(Collectors.toList());
+            if (ownedProfileIds.contains(profile.getId())) {
+                return;
+            }
         }
+        throw new AccessDeniedException("Bạn không có quyền truy cập hoặc chỉnh sửa thông tin này!");
     }
 
     private boolean isAdmin(User user) {

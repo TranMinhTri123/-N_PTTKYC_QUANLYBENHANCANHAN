@@ -38,6 +38,9 @@ public class ImagingResultRequest {
     @Schema(description = "Kết luận của bác sĩ chẩn đoán hình ảnh", example = "Hình ảnh bóng tim to nhẹ, chưa thấy tổn thương nhu mô phổi cấp tính")
     private String conclusion;
 
+    @Schema(description = "Ảnh phim chụp (URL hoặc chuỗi Base64 Data URL)", example = "data:image/jpeg;base64,...")
+    private String imageUrl;
+
     @NotNull(message = "Ngày thực hiện không được để trống")
     @Schema(description = "Ngày thực hiện chẩn đoán hình ảnh", example = "2026-10-02")
     private LocalDate procedureDate;

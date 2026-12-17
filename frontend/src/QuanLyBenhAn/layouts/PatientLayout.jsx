@@ -42,11 +42,6 @@ export const PatientLayout = () => {
       label: 'Hồ Sơ Cá Nhân',
     },
     {
-      key: '/patient/link',
-      icon: <IdcardOutlined />,
-      label: 'Định Danh & Mã MRN',
-    },
-    {
       key: '/patient/records',
       icon: <BookOutlined />,
       label: 'Lịch Sử Khám Bệnh',

@@ -49,4 +49,18 @@ public class LabTestResultRequest {
     @NotNull(message = "Ngày thực hiện xét nghiệm không được để trống")
     @Schema(description = "Ngày xét nghiệm", example = "2026-10-02")
     private LocalDate testDate;
+
+    @Schema(description = "Ngày thực hiện xét nghiệm (alias)", example = "2026-10-02")
+    private LocalDate procedureDate;
+
+    public void setProcedureDate(LocalDate procedureDate) {
+        this.procedureDate = procedureDate;
+        if (this.testDate == null) {
+            this.testDate = procedureDate;
+        }
+    }
+
+    public LocalDate getTestDate() {
+        return testDate != null ? testDate : procedureDate;
+    }
 }

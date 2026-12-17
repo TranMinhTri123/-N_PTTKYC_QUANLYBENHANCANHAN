@@ -36,6 +36,9 @@ public class ImagingResult {
     @Column(nullable = false, columnDefinition = "NVARCHAR(MAX)")
     private String conclusion; // Kết luận
 
+    @Column(name = "image_url", columnDefinition = "NVARCHAR(MAX)")
+    private String imageUrl; // Ảnh phim chụp (Base64 hoặc URL)
+
     @Column(nullable = false)
     private LocalDate procedureDate; // Ngày thực hiện
 }

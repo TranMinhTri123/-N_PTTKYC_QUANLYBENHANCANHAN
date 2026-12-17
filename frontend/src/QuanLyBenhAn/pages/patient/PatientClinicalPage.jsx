@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Card,
   Tabs,
@@ -21,6 +21,8 @@ import {
   Tooltip,
   Alert,
   Divider,
+  notification,
+  message,
 } from 'antd';
 import {
   ExperimentOutlined,
@@ -33,6 +35,7 @@ import {
   CalendarOutlined,
   CheckCircleOutlined,
   WarningOutlined,
+  ReloadOutlined,
   EyeOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -58,91 +61,178 @@ export const PatientClinicalPage = () => {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [showAbnormalOnly, setShowAbnormalOnly] = useState(false);
 
+  // Ref theo dõi số lượng cũ để thông báo khi có cập nhật mới
+  const prevCountRef = React.useRef({ labs: 0, imgs: 0, initialized: false });
+
   // Khởi tạo và nạp dữ liệu từ Backend
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [profRes, recRes] = await Promise.allSettled([
-          profileService.getProfiles(),
-          medicalRecordService.getRecords({ size: 100 }),
-        ]);
+  const fetchData = useCallback(async (isSilent = false) => {
+    if (!isSilent) setLoading(true);
+    try {
+      const [profRes, recRes] = await Promise.allSettled([
+        profileService.getProfiles(),
+        medicalRecordService.getRecords({ size: 100 }),
+      ]);
 
-        const profList = profRes.status === 'fulfilled' && profRes.value?.data ? profRes.value.data : [];
-        const recList = recRes.status === 'fulfilled' && recRes.value?.data
-          ? (Array.isArray(recRes.value.data) ? recRes.value.data : (recRes.value.data.content || []))
-          : [];
+      const profList = profRes.status === 'fulfilled' && profRes.value?.data ? profRes.value.data : [];
+      let recList = recRes.status === 'fulfilled' && recRes.value?.data
+        ? (Array.isArray(recRes.value.data) ? recRes.value.data : (recRes.value.data.content || []))
+        : [];
 
-        setProfiles(profList);
-        setRecords(recList);
-
-        // Nạp kết quả xét nghiệm và CĐHA cho từng bệnh án
-        const allLabs = [];
-        const allImgs = [];
-
-        for (const rec of recList) {
-          const prof = profList.find((p) => p.id === rec.profileId);
-          const profName = rec.profileFullName || prof?.fullName || 'Người bệnh';
-          const profRel = prof?.relationship || 'SELF';
-
-          try {
-            const [labRes, imgRes] = await Promise.allSettled([
-              clinicalService.getLabTestsByRecord(rec.id),
-              clinicalService.getImagingByRecord(rec.id),
-            ]);
-
-            if (labRes.status === 'fulfilled' && Array.isArray(labRes.value?.data)) {
-              labRes.value.data.forEach((item) => {
-                allLabs.push({
-                  ...item,
-                  profileId: rec.profileId,
-                  profileName,
-                  relationship: profRel,
-                  hospitalName: rec.hospitalName,
-                  recordCode: rec.medicalRecordCode || `#BA-${rec.id}`,
-                  primaryDiagnosis: rec.primaryDiagnosis,
-                });
-              });
-            }
-
-            if (imgRes.status === 'fulfilled' && Array.isArray(imgRes.value?.data)) {
-              imgRes.value.data.forEach((item) => {
-                // Link ảnh mẫu minh họa y khoa sinh động
-                let sampleImgUrl = 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=600&q=80';
-                if (item.imagingModality?.includes('Siêu Âm')) {
-                  sampleImgUrl = 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=80';
-                } else if (item.imagingModality?.includes('Điện Tâm Đồ')) {
-                  sampleImgUrl = 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=600&q=80';
-                }
-
-                allImgs.push({
-                  ...item,
-                  imageUrl: item.imageUrl || sampleImgUrl,
-                  profileId: rec.profileId,
-                  profileName,
-                  relationship: profRel,
-                  hospitalName: rec.hospitalName,
-                  recordCode: rec.medicalRecordCode || `#BA-${rec.id}`,
-                  primaryDiagnosis: rec.primaryDiagnosis,
-                });
-              });
-            }
-          } catch (e) {
-            console.error('Lỗi khi tải cận lâm sàng cho bệnh án #' + rec.id, e);
+      // Dự phòng: Nếu recList rỗng, nạp theo từng profileId trong profList
+      if (recList.length === 0 && profList.length > 0) {
+        const perProfResults = await Promise.allSettled(
+          profList.map((p) => medicalRecordService.getMedicalRecordsByProfile(p.id, undefined, { size: 50 }))
+        );
+        const aggregatedRecs = [];
+        perProfResults.forEach((res) => {
+          if (res.status === 'fulfilled' && res.value?.data) {
+            const items = Array.isArray(res.value.data) ? res.value.data : (res.value.data.content || []);
+            aggregatedRecs.push(...items);
           }
+        });
+        if (aggregatedRecs.length > 0) {
+          recList = aggregatedRecs;
         }
+      }
 
-        setLabTests(allLabs);
-        setImagings(allImgs);
-      } catch (err) {
-        console.error('Lỗi tổng khi nạp trang cận lâm sàng:', err);
-      } finally {
-        setLoading(false);
+      setProfiles(profList);
+      setRecords(recList);
+
+      // Nạp kết quả xét nghiệm và CĐHA cho từng bệnh án
+      const allLabs = [];
+      const allImgs = [];
+
+      for (const rec of recList) {
+        const prof = profList.find((p) => p.id === rec.profileId);
+        const profileName = rec.profileFullName || prof?.fullName || 'Người bệnh';
+        const relationship = prof?.relationship || 'SELF';
+
+        try {
+          const [labRes, imgRes] = await Promise.allSettled([
+            clinicalService.getLabTestsByRecord(rec.id),
+            clinicalService.getImagingByRecord(rec.id),
+          ]);
+
+          if (labRes.status === 'fulfilled') {
+            const rawLabs = labRes.value?.data ?? labRes.value;
+            const labArray = Array.isArray(rawLabs) ? rawLabs : (rawLabs?.content || []);
+            labArray.forEach((item) => {
+              allLabs.push({
+                ...item,
+                profileId: rec.profileId,
+                profileName,
+                relationship,
+                hospitalName: rec.hospitalName,
+                recordCode: rec.medicalRecordCode || `#BA-${rec.id}`,
+                primaryDiagnosis: rec.primaryDiagnosis,
+              });
+            });
+          } else {
+            console.warn('[PatientClinicalPage] Không lấy được xét nghiệm bệnh án #' + rec.id, labRes.reason);
+          }
+
+          if (imgRes.status === 'fulfilled') {
+            const rawImgs = imgRes.value?.data ?? imgRes.value;
+            const imgArray = Array.isArray(rawImgs) ? rawImgs : (rawImgs?.content || []);
+            imgArray.forEach((item) => {
+              // Link ảnh mẫu minh họa y khoa sinh động
+              let sampleImgUrl = 'https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=600&q=80';
+              if (item.imagingModality?.includes('Siêu Âm')) {
+                sampleImgUrl = 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=80';
+              } else if (item.imagingModality?.includes('Điện Tâm Đồ')) {
+                sampleImgUrl = 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=600&q=80';
+              }
+
+              allImgs.push({
+                ...item,
+                imageUrl: item.imageUrl || sampleImgUrl,
+                profileId: rec.profileId,
+                profileName,
+                relationship,
+                hospitalName: rec.hospitalName,
+                recordCode: rec.medicalRecordCode || `#BA-${rec.id}`,
+                primaryDiagnosis: rec.primaryDiagnosis,
+              });
+            });
+          } else {
+            console.warn('[PatientClinicalPage] Không lấy được CĐHA bệnh án #' + rec.id, imgRes.reason);
+          }
+        } catch (e) {
+          console.error('Lỗi khi tải cận lâm sàng cho bệnh án #' + rec.id, e);
+        }
+      }
+
+      // Thông báo Real-time nếu phát hiện có thêm xét nghiệm/phim chụp mới (hỗ trợ cross-browser Cốc Cốc <-> Chrome)
+      if (prevCountRef.current.initialized) {
+        const addedLabs = allLabs.length - prevCountRef.current.labs;
+        const addedImgs = allImgs.length - prevCountRef.current.imgs;
+        if (addedLabs > 0 || addedImgs > 0) {
+          const detailParts = [];
+          if (addedLabs > 0) detailParts.push(`${addedLabs} kết quả xét nghiệm mới`);
+          if (addedImgs > 0) detailParts.push(`${addedImgs} kết quả chẩn đoán hình ảnh mới`);
+          notification.success({
+            message: 'Đồng Bộ Cận Lâm Sàng Mới',
+            description: `Bác sĩ vừa lập ${detailParts.join(' & ')} cho hồ sơ của bạn. Hệ thống đã tự động cập nhật!`,
+            placement: 'topRight',
+            duration: 5,
+          });
+        }
+      } else {
+        prevCountRef.current.initialized = true;
+      }
+      prevCountRef.current.labs = allLabs.length;
+      prevCountRef.current.imgs = allImgs.length;
+
+      setLabTests(allLabs);
+      setImagings(allImgs);
+    } catch (err) {
+      console.error('Lỗi tổng khi nạp trang cận lâm sàng:', err);
+    } finally {
+      if (!isSilent) setLoading(false);
+    }
+  }, []);
+
+  // Lắng nghe Real-time đồng bộ: BroadcastChannel + Polling định kỳ + Focus tab (hỗ trợ Cốc Cốc <-> Chrome)
+  useEffect(() => {
+    fetchData();
+
+    // 1. Kênh BroadcastChannel (Cùng trình duyệt)
+    let channel;
+    try {
+      channel = new BroadcastChannel('phr_clinical_sync');
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'CLINICAL_UPDATED') {
+          fetchData(true);
+        }
+      };
+    } catch (e) {
+      console.warn('BroadcastChannel error in PatientClinicalPage:', e);
+    }
+
+    // 2. Tự động làm mới khi người dùng chuyển tab sang trình duyệt này
+    const handleFocus = () => {
+      fetchData(true);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchData(true);
       }
     };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
 
-    fetchData();
-  }, []);
+    // 3. Polling dự phòng mỗi 5 giây đảm bảo Real-time ngay cả khi khác trình duyệt (Cốc Cốc & Chrome)
+    const timer = setInterval(() => {
+      fetchData(true);
+    }, 5000);
+
+    return () => {
+      if (channel) channel.close();
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(timer);
+    };
+  }, [fetchData]);
 
   // Thông tin thành viên đang chọn
   const currentProfile = useMemo(() => {
@@ -254,6 +344,13 @@ export const PatientClinicalPage = () => {
               </Option>
             ))}
           </Select>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => fetchData()}
+            loading={loading}
+          >
+            Làm mới
+          </Button>
         </div>
       </div>
 

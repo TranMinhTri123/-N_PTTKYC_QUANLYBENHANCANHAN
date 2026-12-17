@@ -17,6 +17,7 @@ import {
   ExclamationCircleOutlined,
   HomeOutlined,
   ScheduleOutlined,
+  FileTextOutlined,
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -115,11 +116,6 @@ export const DoctorLayout = () => {
 
   const menuItems = [
     {
-      key: '/doctor/workspace',
-      icon: <SolutionOutlined />,
-      label: 'Bàn Khám Bệnh',
-    },
-    {
       key: '/doctor/appointments',
       icon: <CalendarOutlined />,
       label: 'Lịch Hẹn Khám',
@@ -135,6 +131,11 @@ export const DoctorLayout = () => {
       label: 'Tổng Quan Ca Trực',
     },
     {
+      key: '/doctor/records',
+      icon: <FileTextOutlined />,
+      label: 'Bệnh Án Của Tôi',
+    },
+    {
       key: '/doctor/records/create',
       icon: <FileAddOutlined />,
       label: 'Lập Bệnh Án',
@@ -145,9 +146,9 @@ export const DoctorLayout = () => {
       label: 'Kê Đơn Thuốc',
     },
     {
-      key: '/doctor/clinical/review',
+      key: '/doctor/clinical',
       icon: <ExperimentOutlined />,
-      label: 'Duyệt Cận Lâm Sàng',
+      label: 'Xét Nghiệm & CĐHA',
     },
     {
       key: '/doctor/patients',

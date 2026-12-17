@@ -23,5 +23,6 @@ public class ImagingResultResponse {
     private String anatomicalRegion;
     private String findingsDescription;
     private String conclusion;
+    private String imageUrl;
     private LocalDate procedureDate;
 }

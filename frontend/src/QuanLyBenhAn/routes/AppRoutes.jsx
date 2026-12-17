@@ -35,8 +35,10 @@ import AdminSettingsPage from '../pages/admin/AdminSettingsPage';
 // Doctor Portal Pages
 import DoctorDashboardPage from '../pages/doctor/DoctorDashboardPage';
 import DoctorWorkspacePage from '../pages/doctor/DoctorWorkspacePage';
+import DoctorRecordsPage from '../pages/doctor/DoctorRecordsPage';
 import DoctorRecordCreatePage from '../pages/doctor/DoctorRecordCreatePage';
 import DoctorPrescriptionPage from '../pages/doctor/DoctorPrescriptionPage';
+import DoctorClinicalPage from '../pages/doctor/DoctorClinicalPage';
 import DoctorClinicalReviewPage from '../pages/doctor/DoctorClinicalReviewPage';
 import DoctorPatientsPage from '../pages/doctor/DoctorPatientsPage';
 import DoctorNotesPage from '../pages/doctor/DoctorNotesPage';
@@ -115,12 +117,14 @@ export const AppRoutes = () => {
           </RoleRoute>
         }
       >
-        <Route index element={<Navigate to="/doctor/workspace" replace />} />
-        <Route path="workspace" element={<DoctorWorkspacePage />} />
+        <Route index element={<Navigate to="/doctor/appointments" replace />} />
+        <Route path="workspace" element={<Navigate to="/doctor/appointments" replace />} />
         <Route path="dashboard" element={<DoctorDashboardPage />} />
+        <Route path="records" element={<DoctorRecordsPage />} />
         <Route path="records/create" element={<DoctorRecordCreatePage />} />
         <Route path="prescriptions/create" element={<DoctorPrescriptionPage />} />
-        <Route path="clinical/review" element={<DoctorClinicalReviewPage />} />
+        <Route path="clinical" element={<DoctorClinicalPage />} />
+        <Route path="clinical/review" element={<DoctorClinicalPage />} />
         <Route path="appointments" element={<DoctorAppointmentsPage />} />
         <Route path="schedule" element={<DoctorSchedulePage />} />
         <Route path="patients" element={<DoctorPatientsPage />} />
@@ -139,7 +143,7 @@ export const AppRoutes = () => {
       >
         <Route index element={<Navigate to="/patient/dashboard" replace />} />
         <Route path="dashboard" element={<PatientDashboardPage />} />
-        <Route path="link" element={<PatientLinkPage />} />
+        <Route path="link" element={<Navigate to="/patient/dashboard" replace />} />
         <Route path="records" element={<PatientRecordsPage />} />
         <Route path="records/:id" element={<PatientRecordDetailPage />} />
         <Route path="prescriptions" element={<PatientPrescriptionsPage />} />
